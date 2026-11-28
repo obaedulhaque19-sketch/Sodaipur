@@ -69,7 +69,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     }
   };
 
-  const displayCategories = getDisplayCategories(categories, 8).slice(0, 8);
+  const displayCategories = getDisplayCategories(categories, 12).slice(0, 12);
   const flashDeals = products.filter(p => p.originalPrice && p.originalPrice > p.price);
   const activeStores = stores.filter(s => s.status === 'active');
   const previewStores = activeStores.slice(0, 4);
@@ -78,7 +78,8 @@ export const HomePage: React.FC<HomePageProps> = ({
     if (index < 4) return 'flex';
     if (index === 4) return 'flex sm:hidden md:flex';
     if (index === 5) return 'flex sm:hidden lg:flex';
-    return 'flex sm:hidden 2xl:flex';
+    if (index < 8) return 'flex sm:hidden 2xl:flex';
+    return 'flex sm:hidden';
   };
 
   return (
@@ -189,14 +190,14 @@ export const HomePage: React.FC<HomePageProps> = ({
           </button>
         </div>
 
-        {/* Mobile horizontal swipe row; Tablet/Desktop adaptive 4/5/6/8 single row */}
-        <div className={`flex gap-2.5 overflow-x-auto no-scrollbar py-0.5 sm:grid sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 ${displayCategories.length >= 8 ? '2xl:grid-cols-8' : '2xl:grid-cols-6'} sm:gap-3`}>
+        {/* Mobile 2-row synced horizontal slider; Tablet/Desktop adaptive 4/5/6/8 single row */}
+        <div className={`grid grid-rows-2 grid-flow-col auto-cols-[100px] gap-2 overflow-x-auto no-scrollbar py-0.5 sm:grid-rows-1 sm:grid-flow-row sm:overflow-visible sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 ${displayCategories.length >= 8 ? '2xl:grid-cols-8' : '2xl:grid-cols-6'} sm:gap-3`}>
           {displayCategories.map((cat, idx) => (
             <button
               key={cat.categoryId}
               type="button"
               onClick={() => onNavigateSearch(`category=${cat.slug}`)}
-              className={`${getCategoryVisibilityClass(idx)} flex-col rounded-2xl bg-white border border-slate-200/80 hover:border-emerald-400 hover:shadow-md transition-all cursor-pointer shrink-0 w-[108px] sm:w-auto text-center group p-1.5 overflow-hidden`}
+              className={`${getCategoryVisibilityClass(idx)} flex-col rounded-2xl bg-white border border-slate-200/80 hover:border-emerald-400 hover:shadow-md transition-all cursor-pointer w-full sm:w-auto text-center group p-1 sm:p-1.5 overflow-hidden`}
             >
               <div className="w-full aspect-[5/4] rounded-[10px] overflow-hidden bg-slate-100">
                 <img
@@ -206,7 +207,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
               </div>
-              <span className="px-1 pt-2 pb-1 text-[11px] sm:text-xs font-bold text-slate-800 group-hover:text-emerald-700 truncate w-full leading-tight">
+              <span className="px-1 pt-1.5 sm:pt-2 pb-1 text-[10px] sm:text-xs font-bold text-slate-800 group-hover:text-emerald-700 truncate w-full leading-tight">
                 {lang === 'bn' && cat.nameBn ? cat.nameBn : cat.name}
               </span>
             </button>
@@ -214,7 +215,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* 3. Featured Official Stores (2-col on mobile [4 total], 4-col single row on desktop + See All) */}
+      {/* 3. Featured Official Stores (2 stores in 1 row on mobile, 4 stores on tablet/desktop + See All) */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -234,12 +235,12 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3.5">
-          {previewStores.map(store => (
+          {previewStores.map((store, idx) => (
             <button
               key={store.storeId}
               type="button"
               onClick={() => onNavigateStore(store.storeSlug)}
-              className="group bg-white rounded-2xl border border-slate-200/80 hover:border-emerald-300 p-2 sm:p-3 shadow-xs hover:shadow-md transition-all cursor-pointer flex items-center justify-between gap-1.5 sm:gap-2.5 text-left"
+              className={`${idx >= 2 ? 'hidden sm:flex' : 'flex'} group bg-white rounded-2xl border border-slate-200/80 hover:border-emerald-300 p-2 sm:p-3 shadow-xs hover:shadow-md transition-all cursor-pointer items-center justify-between gap-1.5 sm:gap-2.5 text-left`}
             >
               <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
                 <img

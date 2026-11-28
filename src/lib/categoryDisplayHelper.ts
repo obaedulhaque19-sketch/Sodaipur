@@ -25,12 +25,17 @@ export function resolveCategoryImage(cat: Category, allCategories: Category[]): 
   if (SUBCATEGORY_FALLBACK_IMAGES[cat.slug]) {
     return SUBCATEGORY_FALLBACK_IMAGES[cat.slug];
   }
-  if (cat.parentId) {
-    const parent = allCategories.find(c => c.categoryId === cat.parentId);
-    if (parent?.iconUrl) return parent.iconUrl;
-    if (parent && SUBCATEGORY_FALLBACK_IMAGES[parent.slug]) {
+  const visited = new Set<string>([cat.categoryId]);
+  let parentId = cat.parentId;
+  while (parentId && !visited.has(parentId)) {
+    visited.add(parentId);
+    const parent = allCategories.find(c => c.categoryId === parentId);
+    if (!parent) break;
+    if (parent.iconUrl && parent.iconUrl.trim()) return parent.iconUrl;
+    if (SUBCATEGORY_FALLBACK_IMAGES[parent.slug]) {
       return SUBCATEGORY_FALLBACK_IMAGES[parent.slug];
     }
+    parentId = parent.parentId;
   }
   return smartwatchAudioImg;
 }
