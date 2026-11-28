@@ -78,8 +78,8 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="relative z-40 bg-white border-b border-slate-200/80 shadow-xs">
       {/* Top Banner / Utility Bar (Desktop only) */}
-      <div className="hidden xl:block bg-slate-900 text-slate-300 text-xs py-1.5 px-4 border-b border-slate-800">
-        <div className="max-w-7xl mx-auto flex justify-between items-center">
+      <div className="hidden xl:block bg-slate-900 text-slate-300 text-xs py-1.5 border-b border-slate-800">
+        <div className="max-w-[1920px] mx-auto px-3 sm:px-5 lg:px-8 xl:px-10 flex justify-between items-center">
           <div className="flex items-center gap-4">
             <span className="text-emerald-400 font-semibold">⚡ Sodaipur Express</span>
             <span className="text-slate-400">Authentic Multi-Vendor Marketplace of Bangladesh</span>
@@ -134,7 +134,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Main Header Container */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6">
+      <div className="max-w-[1920px] mx-auto px-3 sm:px-5 lg:px-8 xl:px-10">
         <div className="flex items-center justify-between gap-3 h-14 sm:h-16">
           {/* Logo & Brand */}
           <div 

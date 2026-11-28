@@ -14,7 +14,8 @@ import {
   Check, 
   Zap,
   Play,
-  ExternalLink
+  ExternalLink,
+  ZoomIn
 } from 'lucide-react';
 import type { Product, Store } from '../types';
 import { PriceTag } from '../components/common/PriceTag';
@@ -51,6 +52,25 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   const [quantity, setQuantity] = useState(1);
   const [addedNotice, setAddedNotice] = useState(false);
   const [activeTab, setActiveTab] = useState<'description' | 'specifications' | 'reviews'>('description');
+  const [isZooming, setIsZooming] = useState(false);
+  const [zoomCoords, setZoomCoords] = useState({ lensX: 0, lensY: 0, bgX: 50, bgY: 50 });
+
+  const handleImageMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const fx = (e.clientX - rect.left) / rect.width;
+    const fy = (e.clientY - rect.top) / rect.height;
+    // Lens is 40% x 40% (0.4), corresponding to 250% zoom (1 / 0.4)
+    const lensSize = 0.4;
+    const maxOffset = 1 - lensSize; // 0.6
+    const lx = Math.max(0, Math.min(maxOffset, fx - lensSize / 2));
+    const ly = Math.max(0, Math.min(maxOffset, fy - lensSize / 2));
+    setZoomCoords({
+      lensX: lx * 100,
+      lensY: ly * 100,
+      bgX: (lx / maxOffset) * 100,
+      bgY: (ly / maxOffset) * 100,
+    });
+  };
 
   const images = product.images && product.images.length > 0
     ? product.images
@@ -125,26 +145,68 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           
           {/* Left: Image Gallery (5 cols) */}
-          <div className="lg:col-span-5 space-y-3">
-            {/* Main Preview Container */}
-            <div className="relative aspect-square rounded-2xl overflow-hidden bg-slate-50 border border-slate-100">
+          <div className="lg:col-span-5 space-y-3 relative">
+            {/* Main Preview Container with Daraz/Amazon Hover Zoom */}
+            <div
+              onMouseEnter={() => setIsZooming(true)}
+              onMouseLeave={() => setIsZooming(false)}
+              onMouseMove={handleImageMouseMove}
+              className="relative aspect-square rounded-2xl overflow-hidden bg-slate-50 border border-slate-100 lg:cursor-crosshair select-none"
+            >
               <img
                 src={images[activeImageIndex]}
                 alt={displayTitle}
+                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover object-center"
               />
+
+              {/* Hover Lens Overlay (Desktop) */}
+              {isZooming && (
+                <div
+                  style={{
+                    left: `${zoomCoords.lensX}%`,
+                    top: `${zoomCoords.lensY}%`,
+                    width: '40%',
+                    height: '40%',
+                  }}
+                  className="hidden lg:block absolute border-2 border-emerald-500/80 bg-white/25 backdrop-blur-[1px] shadow-sm pointer-events-none rounded-lg"
+                />
+              )}
+
+              {/* Subtle Hover-to-Zoom Indicator (Desktop) */}
+              {!isZooming && (
+                <div className="hidden lg:flex items-center gap-1.5 absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-white/85 backdrop-blur-xs border border-slate-200/80 text-[11px] font-semibold text-slate-600 shadow-2xs pointer-events-none">
+                  <ZoomIn className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>Hover to zoom</span>
+                </div>
+              )}
+
               {product.videoUrl && (
                 <a
                   href={product.videoUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="absolute bottom-3 right-3 px-3 py-1.5 bg-black/70 hover:bg-black text-white text-xs font-bold rounded-full flex items-center gap-1.5 backdrop-blur-xs transition-colors"
+                  onClick={e => e.stopPropagation()}
+                  className="absolute bottom-3 right-3 px-3 py-1.5 bg-black/70 hover:bg-black text-white text-xs font-bold rounded-full flex items-center gap-1.5 backdrop-blur-xs transition-colors z-10"
                 >
                   <Play className="w-3 h-3 fill-white" />
                   <span>Video Preview</span>
                 </a>
               )}
             </div>
+
+            {/* Daraz / Amazon Style Magnified Detail Panel (Desktop) */}
+            {isZooming && (
+              <div
+                style={{
+                  backgroundImage: `url(${images[activeImageIndex]})`,
+                  backgroundSize: '250% 250%',
+                  backgroundPosition: `${zoomCoords.bgX}% ${zoomCoords.bgY}%`,
+                  backgroundRepeat: 'no-repeat',
+                }}
+                className="hidden lg:block absolute left-full top-0 ml-5 w-[460px] xl:w-[540px] aspect-square z-30 rounded-2xl border border-slate-200 bg-white shadow-2xl pointer-events-none"
+              />
+            )}
 
             {/* Thumbnail Row */}
             {images.length > 1 && (

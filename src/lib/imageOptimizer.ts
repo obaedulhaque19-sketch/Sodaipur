@@ -35,7 +35,7 @@ export async function optimizeImageFile(file: File, options: OptimizeOptions = {
     targetHeight = 500;
   } else if (options.mode === 'banner') {
     targetWidth = options.maxWidth || 1200;
-    targetHeight = options.maxHeight || 420;
+    targetHeight = options.maxHeight || 350;
   } else if (options.mode === 'product') {
     targetWidth = options.maxWidth || 1080;
     targetHeight = options.maxHeight || 1080;

@@ -21,6 +21,8 @@ import { RealtimeChat } from './components/chat/RealtimeChat';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { CategoriesPage } from './pages/CategoriesPage';
+import { StoresPage } from './pages/StoresPage';
 
 // Data services & types
 import type { Category, Store, Product, Banner } from './types';
@@ -212,10 +214,34 @@ function AppContent() {
           stores={stores}
           products={products}
           banners={banners}
+          onNavigate={navigate}
           onNavigateProduct={slug => navigateToProduct(slug)}
           onNavigateStore={slug => navigate(`/stores/${slug}`)}
           onNavigateSearch={params => navigate(params ? `/search?${params}` : '/search')}
           onOpenChatWithStore={handleOpenChatWithStore}
+        />
+      );
+    }
+
+    // 1b. All Categories Page: '/categories'
+    if (currentPath === '/categories') {
+      return (
+        <CategoriesPage
+          categories={categories}
+          products={products}
+          onSelectCategory={slug => navigate(`/search?category=${slug}`)}
+          onNavigateHome={() => navigate('/')}
+        />
+      );
+    }
+
+    // 1c. All Official Stores Directory: '/stores'
+    if (currentPath === '/stores') {
+      return (
+        <StoresPage
+          stores={stores}
+          onNavigateStore={slug => navigate(`/stores/${slug}`)}
+          onNavigateHome={() => navigate('/')}
         />
       );
     }
@@ -497,8 +523,12 @@ function AppContent() {
         >
           {/* Main Content Area */}
           <main className={`flex-1 w-full mx-auto py-4 sm:py-6 ${
-            currentPath === '/search'
-              ? 'max-w-[1920px] px-4 sm:px-6 lg:px-8 xl:px-10'
+            currentPath === '/' ||
+            currentPath === '' ||
+            currentPath === '/search' ||
+            currentPath === '/categories' ||
+            currentPath === '/stores'
+              ? 'max-w-[1920px] px-3 sm:px-5 lg:px-8 xl:px-10'
               : 'max-w-7xl px-3 sm:px-4 lg:px-6'
           }`}>
             {renderRoute()}

@@ -300,6 +300,14 @@ export async function updateStoreStatus(storeId: string, status: 'active' | 'sus
   await updateDoc(doc(db, 'stores', storeId), { status });
 }
 
+export async function updateStore(storeId: string, updates: Partial<Store>): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'stores', storeId), updates);
+  } catch (e) {
+    console.warn('Update store error:', e);
+  }
+}
+
 // ---------------- PRODUCTS ---------------- //
 
 export function subscribeProducts(callback: (prods: Product[]) => void) {

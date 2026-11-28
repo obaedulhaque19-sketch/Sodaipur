@@ -58,8 +58,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       {/* Profile Header (Reflects Connected Store or Customer Account) */}
       <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <div className="relative group">
-            <div className="w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-800 font-black text-2xl flex items-center justify-center overflow-hidden border border-slate-200 shadow-xs">
+          <div className="relative group shrink-0">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-emerald-100 text-emerald-800 font-black text-2xl flex items-center justify-center overflow-hidden border-2 border-emerald-500 shadow-xs">
               {avatarUploading ? (
                 <Loader2 className="w-6 h-6 animate-spin text-emerald-700" />
               ) : persona?.avatarUrl ? (
@@ -68,12 +68,17 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 persona?.name?.charAt(0).toUpperCase() || 'U'
               )}
             </div>
-            {persona?.type === 'customer' && (
-              <label className="absolute -bottom-1 -right-1 p-1 bg-white hover:bg-slate-50 rounded-full border border-slate-300 shadow-xs cursor-pointer text-slate-600 transition-colors" title="Change Customer Profile Picture (500x500)">
+            <label
+              className="absolute -bottom-1.5 -right-1.5 p-1.5 bg-black/65 hover:bg-black/85 backdrop-blur-md text-white rounded-full border border-white/30 shadow-md cursor-pointer transition-transform hover:scale-105 active:scale-95 flex items-center justify-center"
+              title="Change Profile Picture"
+            >
+              {avatarUploading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
+              ) : (
                 <Camera className="w-3.5 h-3.5" />
-                <input type="file" accept="image/*" onChange={handleAvatarUpload} className="hidden" />
-              </label>
-            )}
+              )}
+              <input type="file" accept="image/*" disabled={avatarUploading} onChange={handleAvatarUpload} className="hidden" />
+            </label>
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">

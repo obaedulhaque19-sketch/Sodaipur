@@ -167,8 +167,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between">
-                    <label className="block text-[11px] font-bold text-slate-700">Profile Picture (500×500)</label>
-                    <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded">500x500 auto-fit</span>
+                    <label className="block text-[11px] font-bold text-slate-700">Profile Picture / প্রোফাইল ছবি</label>
+                    <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded font-mono">সাইজ: ৫০০ × ৫০০ পিক্সেল</span>
                   </div>
                   <label className="inline-block mt-0.5 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 cursor-pointer">
                     <span>{avatarFile ? 'Change Photo' : 'Upload Photo (Optional)'}</span>

@@ -31,7 +31,7 @@ const translations: Record<string, { en: string; bn: string }> = {
 
   // Sections
   'section.featuredStores': { en: 'Featured Official Stores', bn: 'অনুমোদিত জনপ্রিয় স্টোর' },
-  'section.flashDeals': { en: 'Flash Deals & Today Offers', bn: 'আজকের সেরা ছাড়' },
+  'section.flashDeals': { en: 'Sunday Offer', bn: 'সানডে অফার' },
   'section.allProducts': { en: 'Discover Authentic Products', bn: 'সোদাইপুরের সেরা পণ্যসমূহ' },
   'section.verifiedSeller': { en: 'Verified Seller', bn: 'ভেরিফায়েড সেলার' },
   'section.fastDelivery': { en: 'Fast Delivery in Bangladesh', bn: 'দ্রুত ডেলিভারি' },

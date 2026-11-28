@@ -70,6 +70,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [newBannerSubtitle, setNewBannerSubtitle] = useState('');
   const [newBannerImage, setNewBannerImage] = useState('');
   const [newBannerBadge, setNewBannerBadge] = useState('');
+  const [newBannerLink, setNewBannerLink] = useState('/search');
 
   // Protect Admin route
   const isAdmin = userProfile?.role === 'admin' || userProfile?.email === 'admin@sodaipur.com';
@@ -189,14 +190,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
   const handleAddBannerSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newBannerTitle.trim() || !newBannerImage.trim()) return;
+    if (!newBannerImage.trim()) return;
 
     await addBanner({
-      title: newBannerTitle,
-      subtitle: newBannerSubtitle,
-      imageUrl: newBannerImage,
+      title: newBannerTitle.trim() || 'Promotional Banner',
+      subtitle: newBannerSubtitle.trim(),
+      imageUrl: newBannerImage.trim(),
       badge: newBannerBadge || undefined,
-      linkUrl: '/search',
+      linkUrl: newBannerLink.trim() || '/search',
       isActive: true,
       order: banners.length + 1
     });
@@ -205,6 +206,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setNewBannerSubtitle('');
     setNewBannerImage('');
     setNewBannerBadge('');
+    setNewBannerLink('/search');
   };
 
   if (!isAdmin) {
@@ -768,10 +770,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
             <form onSubmit={handleAddBannerSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Banner Title *</label>
+                <label className="block font-bold text-slate-700 mb-1">Banner Name (Alt Text)</label>
                 <input
                   type="text"
-                  required
                   value={newBannerTitle}
                   onChange={e => setNewBannerTitle(e.target.value)}
                   placeholder="e.g. Flash Summer Sale"
@@ -780,14 +781,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Subtitle</label>
-                <input
-                  type="text"
-                  value={newBannerSubtitle}
-                  onChange={e => setNewBannerSubtitle(e.target.value)}
-                  placeholder="e.g. Up to 40% Off"
-                  className="w-full p-2.5 rounded-xl border border-slate-300"
-                />
+                <label className="block font-bold text-slate-700 mb-1">Shop Now Target Category / Link</label>
+                <select
+                  value={newBannerLink}
+                  onChange={e => setNewBannerLink(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-white"
+                >
+                  <option value="/search">All Products (/search)</option>
+                  {categories.filter(c => c.level === 0).map(cat => (
+                    <option key={cat.categoryId} value={`/search?category=${cat.slug}`}>
+                      Category: {cat.name}
+                    </option>
+                  ))}
+                  <option value="/search?discount=true">Flash Deals (/search?discount=true)</option>
+                </select>
               </div>
 
               <div>
@@ -797,7 +804,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   required
                   value={newBannerImage}
                   onChange={e => setNewBannerImage(e.target.value)}
-                  placeholder="https://images.unsplash.com/..."
+                  placeholder="https://..."
                   className="w-full p-2.5 rounded-xl border border-slate-300"
                 />
               </div>
@@ -805,7 +812,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               <div className="flex items-end">
                 <button
                   type="submit"
-                  className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl"
+                  className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl cursor-pointer"
                 >
                   Publish Banner
                 </button>

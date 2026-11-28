@@ -16,12 +16,14 @@ import type { Category, Store, Product, Banner } from '../types';
 import { ProductCard } from '../components/product/ProductCard';
 import { useLanguage } from '../context/LanguageContext';
 import { VerifiedBadge } from '../components/common/VerifiedBadge';
+import { getDisplayCategories, resolveCategoryImage } from '../lib/categoryDisplayHelper';
 
 interface HomePageProps {
   categories: Category[];
   stores: Store[];
   products: Product[];
   banners: Banner[];
+  onNavigate?: (path: string) => void;
   onNavigateProduct: (slug: string) => void;
   onNavigateStore: (slug: string) => void;
   onNavigateSearch: (params?: string) => void;
@@ -33,6 +35,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   stores,
   products,
   banners,
+  onNavigate,
   onNavigateProduct,
   onNavigateStore,
   onNavigateSearch,
@@ -41,95 +44,123 @@ export const HomePage: React.FC<HomePageProps> = ({
   const { lang, t } = useLanguage();
   const [activeBannerIndex, setActiveBannerIndex] = useState(0);
 
+  const activeBanners = banners.filter(b => b.isActive !== false);
+
   // Auto-scroll hero banner slider
   useEffect(() => {
-    if (banners.length <= 1) return;
+    if (activeBanners.length <= 1) return;
     const timer = setInterval(() => {
-      setActiveBannerIndex(prev => (prev + 1) % banners.length);
+      setActiveBannerIndex(prev => (prev + 1) % activeBanners.length);
     }, 4500);
     return () => clearInterval(timer);
-  }, [banners.length]);
+  }, [activeBanners.length]);
 
-  const mainCategories = categories.filter(c => c.level === 0);
-  const featuredProducts = products.filter(p => p.isFeatured && p.status === 'approved');
+  const handleBannerNavigate = (linkUrl?: string) => {
+    const target = linkUrl && linkUrl.trim() ? linkUrl.trim() : '/search';
+    if (onNavigate) {
+      onNavigate(target);
+      return;
+    }
+    if (target.startsWith('/search')) {
+      const queryPart = target.includes('?') ? target.split('?')[1] : undefined;
+      onNavigateSearch(queryPart);
+    } else {
+      onNavigateSearch();
+    }
+  };
+
+  const displayCategories = getDisplayCategories(categories, 8).slice(0, 8);
   const flashDeals = products.filter(p => p.originalPrice && p.originalPrice > p.price);
   const activeStores = stores.filter(s => s.status === 'active');
+  const previewStores = activeStores.slice(0, 4);
+
+  const getCategoryVisibilityClass = (index: number) => {
+    if (index < 4) return 'flex';
+    if (index === 4) return 'flex sm:hidden md:flex';
+    if (index === 5) return 'flex sm:hidden lg:flex';
+    return 'flex sm:hidden 2xl:flex';
+  };
 
   return (
-    <div className="space-y-6 sm:space-y-10 pb-12">
-      {/* 1. Hero Banner Slider */}
-      {banners.length > 0 && (
+    <div className="space-y-6 sm:space-y-8 pb-12">
+      {/* 1. Sleek Half-Height Hero Banner Slider (No overlay text, centered Shop Now button) */}
+      {activeBanners.length > 0 && (
         <section className="relative overflow-hidden rounded-2xl sm:rounded-3xl shadow-sm bg-slate-900 mx-auto">
-          <div className="relative aspect-[16/9] sm:aspect-[21/9] md:aspect-[24/9] w-full overflow-hidden">
-            {banners.map((banner, index) => (
+          <div className="relative h-[125px] sm:h-[165px] md:h-[205px] lg:h-[245px] 2xl:h-[270px] w-full overflow-hidden">
+            {activeBanners.map((banner, index) => (
               <div
                 key={banner.bannerId}
-                className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
+                onClick={() => handleBannerNavigate(banner.linkUrl)}
+                className={`absolute inset-0 transition-opacity duration-700 ease-in-out cursor-pointer ${
                   index === activeBannerIndex ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
                 }`}
               >
                 <img
                   src={banner.imageUrl}
-                  alt={banner.title}
+                  alt={banner.title || 'Promotional Banner'}
+                  referrerPolicy="no-referrer"
                   className="w-full h-full object-cover object-center"
                 />
-                {/* Gradient overlay */}
-                <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/40 to-transparent flex items-center">
-                  <div className="p-6 sm:p-10 lg:p-14 max-w-xl text-white space-y-2 sm:space-y-3">
-                    {banner.badge && (
-                      <span className="inline-block px-2.5 py-1 bg-emerald-700 text-white rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wider">
-                        {banner.badge}
-                      </span>
-                    )}
-                    <h1 className="text-xl sm:text-3xl lg:text-4xl font-black leading-tight tracking-tight drop-shadow-md">
-                      {banner.title}
-                    </h1>
-                    {banner.subtitle && (
-                      <p className="text-xs sm:text-sm text-slate-200 line-clamp-2 drop-shadow-xs font-medium">
-                        {banner.subtitle}
-                      </p>
-                    )}
-                    <div className="pt-2">
-                      <button
-                        onClick={() => onNavigateSearch()}
-                        className="px-4 py-2 sm:px-6 sm:py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold rounded-xl shadow-lg transition-transform hover:scale-105 inline-flex items-center gap-2"
-                      >
-                        <span>Shop Now</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                {/* Subtle bottom scrim so Shop Now button and pagination dots stay crisp */}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none" />
+
+                {/* Centered Shop Now CTA */}
+                <button
+                  type="button"
+                  onClick={e => {
+                    e.stopPropagation();
+                    handleBannerNavigate(banner.linkUrl);
+                  }}
+                  className="absolute bottom-6 sm:bottom-8 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 sm:px-6 sm:py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] sm:text-xs font-bold rounded-xl shadow-lg transition-transform hover:scale-105 active:scale-95 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer border border-white/20"
+                >
+                  <span>Shop Now</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
               </div>
             ))}
 
             {/* Slider arrows */}
-            {banners.length > 1 && (
+            {activeBanners.length > 1 && (
               <>
                 <button
-                  onClick={() => setActiveBannerIndex(prev => (prev - 1 + banners.length) % banners.length)}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-black/40 hover:bg-black/70 text-white flex items-center justify-center backdrop-blur-xs transition-colors"
+                  type="button"
+                  aria-label="Previous banner"
+                  onClick={e => {
+                    e.stopPropagation();
+                    setActiveBannerIndex(prev => (prev - 1 + activeBanners.length) % activeBanners.length);
+                  }}
+                  className="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 z-20 w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-black/40 hover:bg-black/70 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
                 >
-                  <ChevronLeft className="w-5 h-5" />
+                  <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
                 </button>
                 <button
-                  onClick={() => setActiveBannerIndex(prev => (prev + 1) % banners.length)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-black/40 hover:bg-black/70 text-white flex items-center justify-center backdrop-blur-xs transition-colors"
+                  type="button"
+                  aria-label="Next banner"
+                  onClick={e => {
+                    e.stopPropagation();
+                    setActiveBannerIndex(prev => (prev + 1) % activeBanners.length);
+                  }}
+                  className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-20 w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-black/40 hover:bg-black/70 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer"
                 >
-                  <ChevronRight className="w-5 h-5" />
+                  <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
                 </button>
               </>
             )}
 
             {/* Dots */}
-            {banners.length > 1 && (
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex gap-1.5">
-                {banners.map((_, i) => (
+            {activeBanners.length > 1 && (
+              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 flex gap-1.5">
+                {activeBanners.map((_, i) => (
                   <button
                     key={i}
-                    onClick={() => setActiveBannerIndex(i)}
-                    className={`h-2 rounded-full transition-all ${
-                      i === activeBannerIndex ? 'w-6 bg-emerald-500' : 'w-2 bg-white/50'
+                    type="button"
+                    aria-label={`Slide ${i + 1}`}
+                    onClick={e => {
+                      e.stopPropagation();
+                      setActiveBannerIndex(i);
+                    }}
+                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                      i === activeBannerIndex ? 'w-5 bg-emerald-400' : 'w-1.5 bg-white/60 hover:bg-white/90'
                     }`}
                   />
                 ))}
@@ -139,7 +170,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         </section>
       )}
 
-      {/* 2. Multi-tier Category Horizontal Carousel */}
+      {/* 2. Categories Section (Large Image Cards, Single Responsive Row: 4/5/6/8 + See All) */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -149,38 +180,41 @@ export const HomePage: React.FC<HomePageProps> = ({
             </h2>
           </div>
           <button
-            onClick={() => onNavigateSearch()}
-            className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"
+            type="button"
+            onClick={() => (onNavigate ? onNavigate('/categories') : onNavigateSearch())}
+            className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
           >
-            <span>Explore All</span>
+            <span>See All</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Carousel */}
-        <div className="flex gap-2.5 sm:gap-3 overflow-x-auto no-scrollbar py-1">
-          {mainCategories.map(cat => (
-            <div
+        {/* Mobile horizontal swipe row; Tablet/Desktop adaptive 4/5/6/8 single row */}
+        <div className={`flex gap-2.5 overflow-x-auto no-scrollbar py-0.5 sm:grid sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 ${displayCategories.length >= 8 ? '2xl:grid-cols-8' : '2xl:grid-cols-6'} sm:gap-3`}>
+          {displayCategories.map((cat, idx) => (
+            <button
               key={cat.categoryId}
+              type="button"
               onClick={() => onNavigateSearch(`category=${cat.slug}`)}
-              className="flex flex-col items-center gap-2 p-2.5 sm:p-3 rounded-2xl bg-white border border-slate-100 hover:border-emerald-300 hover:shadow-md transition-all cursor-pointer shrink-0 w-24 sm:w-28 text-center group"
+              className={`${getCategoryVisibilityClass(idx)} flex-col rounded-2xl bg-white border border-slate-200/80 hover:border-emerald-400 hover:shadow-md transition-all cursor-pointer shrink-0 w-[108px] sm:w-auto text-center group p-1.5 overflow-hidden`}
             >
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden bg-emerald-50 p-1 group-hover:scale-105 transition-transform">
+              <div className="w-full aspect-[5/4] rounded-[10px] overflow-hidden bg-slate-100">
                 <img
-                  src={cat.iconUrl || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=120'}
+                  src={resolveCategoryImage(cat, categories)}
                   alt={cat.name}
-                  className="w-full h-full object-cover rounded-xl"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
               </div>
-              <span className="text-[11px] sm:text-xs font-bold text-slate-700 group-hover:text-emerald-700 line-clamp-1 leading-tight">
+              <span className="px-1 pt-2 pb-1 text-[11px] sm:text-xs font-bold text-slate-800 group-hover:text-emerald-700 truncate w-full leading-tight">
                 {lang === 'bn' && cat.nameBn ? cat.nameBn : cat.name}
               </span>
-            </div>
+            </button>
           ))}
         </div>
       </section>
 
-      {/* 3. Featured Official Stores */}
+      {/* 3. Featured Official Stores (2-col on mobile [4 total], 4-col single row on desktop + See All) */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -189,52 +223,62 @@ export const HomePage: React.FC<HomePageProps> = ({
               {t('section.featuredStores')}
             </h2>
           </div>
+          <button
+            type="button"
+            onClick={() => (onNavigate ? onNavigate('/stores') : undefined)}
+            className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+          >
+            <span>See All</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-          {activeStores.map(store => (
-            <div
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3.5">
+          {previewStores.map(store => (
+            <button
               key={store.storeId}
+              type="button"
               onClick={() => onNavigateStore(store.storeSlug)}
-              className="group bg-white rounded-2xl border border-slate-100 p-3 sm:p-4 shadow-xs hover:shadow-md transition-all cursor-pointer relative overflow-hidden"
+              className="group bg-white rounded-2xl border border-slate-200/80 hover:border-emerald-300 p-2 sm:p-3 shadow-xs hover:shadow-md transition-all cursor-pointer flex items-center justify-between gap-1.5 sm:gap-2.5 text-left"
             >
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
                 <img
                   src={store.logoUrl || 'https://images.unsplash.com/photo-1544441893-675973e31985?w=160'}
                   alt={store.storeName}
-                  className="w-12 h-12 rounded-xl object-cover bg-slate-100 border border-slate-200 group-hover:scale-105 transition-transform"
+                  referrerPolicy="no-referrer"
+                  className="w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl object-cover bg-slate-100 border border-slate-200 group-hover:scale-105 transition-transform shrink-0"
                 />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <h3 className="font-bold text-xs sm:text-sm text-slate-900 truncate group-hover:text-emerald-700">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1 min-w-0">
+                    <h3 className="font-bold text-[11px] sm:text-sm text-slate-900 truncate group-hover:text-emerald-700">
                       {store.storeName}
                     </h3>
                     <VerifiedBadge size="xs" />
                   </div>
-                  <div className="flex items-center gap-1 mt-0.5 text-[11px] text-amber-500 font-bold">
-                    <Star className="w-3 h-3 fill-amber-400 stroke-amber-400" />
+                  <div className="flex items-center gap-1 mt-0.5 text-[10px] sm:text-[11px] text-amber-500 font-bold tabular-nums">
+                    <Star className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-amber-400 stroke-amber-400 shrink-0" />
                     <span>{store.rating || 4.9}</span>
-                    <span className="text-slate-400 font-normal">({store.totalSales || 100}+ sold)</span>
+                    <span className="text-slate-400 font-normal truncate">
+                      ({store.totalSales || 100}+<span className="hidden sm:inline"> sold</span>)
+                    </span>
                   </div>
                 </div>
               </div>
-              <div className="mt-3 pt-2.5 border-t border-slate-50 flex items-center justify-between text-[11px] text-slate-500">
-                <span className="truncate max-w-[130px]">{store.address || 'Dhaka, Bangladesh'}</span>
-                <span className="text-emerald-700 font-bold group-hover:translate-x-0.5 transition-transform">
-                  Visit →
-                </span>
-              </div>
-            </div>
+
+              <span className="text-[10px] sm:text-xs text-emerald-700 font-bold group-hover:translate-x-0.5 transition-transform whitespace-nowrap shrink-0">
+                Visit →
+              </span>
+            </button>
           ))}
         </div>
       </section>
 
-      {/* 4. Flash Deals Section */}
+      {/* 4. Sunday Offer Section (6 per row on desktop, up to 12 products) */}
       {flashDeals.length > 0 && (
-        <section className="bg-gradient-to-r from-emerald-800 to-teal-800 rounded-2xl p-4 sm:p-6 text-white space-y-4">
-          <div className="flex items-center justify-between">
+        <section className="bg-gradient-to-r from-emerald-800 to-teal-800 rounded-2xl p-3 sm:p-5 text-white space-y-4">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Zap className="w-5 h-5 text-amber-300 fill-amber-300" />
+              <Zap className="w-5 h-5 text-amber-300 fill-amber-300 shrink-0" />
               <div>
                 <h2 className="font-extrabold text-base sm:text-xl text-white">
                   {t('section.flashDeals')}
@@ -244,14 +288,14 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
             <button
               onClick={() => onNavigateSearch('discount=true')}
-              className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-bold backdrop-blur-xs transition-colors"
+              className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-bold backdrop-blur-xs transition-colors shrink-0 whitespace-nowrap cursor-pointer"
             >
               See All Offers
             </button>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
-            {flashDeals.slice(0, 4).map(prod => (
+          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-3 lg:gap-4">
+            {flashDeals.slice(0, 12).map(prod => (
               <ProductCard
                 key={prod.productId}
                 product={prod}

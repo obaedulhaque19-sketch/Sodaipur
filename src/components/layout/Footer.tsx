@@ -9,8 +9,8 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
   return (
     <footer className="bg-slate-900 text-slate-400 text-xs border-t border-slate-800 pb-16 lg:pb-0">
       {/* Value Proposition Highlights */}
-      <div className="border-b border-slate-800 py-8 px-4">
-        <div className="max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-6">
+      <div className="border-b border-slate-800 py-8">
+        <div className="max-w-[1920px] mx-auto px-3 sm:px-5 lg:px-8 xl:px-10 grid grid-cols-2 md:grid-cols-4 gap-6">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-slate-800 text-emerald-400 flex items-center justify-center shrink-0">
               <Truck className="w-5 h-5" />
@@ -54,7 +54,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
       </div>
 
       {/* Main Footer Links */}
-      <div className="max-w-7xl mx-auto px-4 py-10 grid grid-cols-2 md:grid-cols-4 gap-8">
+      <div className="max-w-[1920px] mx-auto px-3 sm:px-5 lg:px-8 xl:px-10 py-10 grid grid-cols-2 md:grid-cols-4 gap-8">
         <div>
           <div className="flex items-center gap-2 mb-3">
             <div className="w-7 h-7 rounded-lg bg-emerald-600 flex items-center justify-center text-white font-black text-sm">

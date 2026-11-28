@@ -19,7 +19,8 @@ import {
   ChevronDown,
   ArrowLeftRight,
   X,
-  User as UserIcon
+  User as UserIcon,
+  Camera
 } from 'lucide-react';
 import type { Category, Store, Product, Order } from '../types';
 import { CategoryCascadeSelector } from '../components/product/CategoryCascadeSelector';
@@ -27,6 +28,7 @@ import { RealtimeChat } from '../components/chat/RealtimeChat';
 import { VerifiedBadge, VerifiedStoreName } from '../components/common/VerifiedBadge';
 import { 
   createStore, 
+  updateStore,
   createProduct, 
   updateProduct, 
   deleteProduct, 
@@ -54,8 +56,60 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
   onNavigateProduct,
   onNavigate
 }) => {
-  const { currentUser, userProfile, persona, switchAccount, switchStore } = useAuth();
+  const { currentUser, userProfile, persona, switchAccount, switchStore, updateProfileData } = useAuth();
   const [activeTab, setActiveTab] = useState<'overview' | 'inventory' | 'new_product' | 'orders' | 'chat' | 'settings'>(initialTab);
+
+  // Store Media & Customer Avatar Live Update States
+  const [isUpdatingLogo, setIsUpdatingLogo] = useState(false);
+  const [isUpdatingBanner, setIsUpdatingBanner] = useState(false);
+  const [isUpdatingCustomerAvatar, setIsUpdatingCustomerAvatar] = useState(false);
+
+  const handleUpdateStoreLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !myStore) return;
+    setIsUpdatingLogo(true);
+    try {
+      const url = await uploadToCloudinary(file, 'image', 'logo_500');
+      await updateStore(myStore.storeId, { logoUrl: url });
+      myStore.logoUrl = url;
+      if (persona?.type === 'store' && persona?.storeId === myStore.storeId) {
+        await updateProfileData({ activeStoreLogo: url });
+      }
+    } catch (err) {
+      console.error('Failed to update store logo:', err);
+    } finally {
+      setIsUpdatingLogo(false);
+    }
+  };
+
+  const handleUpdateStoreBanner = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !myStore) return;
+    setIsUpdatingBanner(true);
+    try {
+      const url = await uploadToCloudinary(file, 'image', 'banner');
+      await updateStore(myStore.storeId, { bannerUrl: url });
+      myStore.bannerUrl = url;
+    } catch (err) {
+      console.error('Failed to update store banner:', err);
+    } finally {
+      setIsUpdatingBanner(false);
+    }
+  };
+
+  const handleUpdateCustomerAvatar = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUpdatingCustomerAvatar(true);
+    try {
+      const url = await uploadToCloudinary(file, 'image', 'avatar_500');
+      await updateProfileData({ avatarUrl: url });
+    } catch (err) {
+      console.error('Failed to update customer avatar:', err);
+    } finally {
+      setIsUpdatingCustomerAvatar(false);
+    }
+  };
 
   useEffect(() => {
     if (initialTab === 'chat' && onNavigate) {
@@ -361,7 +415,7 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
           <div>
             <label className="block font-bold text-slate-700 mb-1">
-              Logo Image <span className="text-slate-400 font-normal">(500×500 auto-fit)</span>
+              Store Logo / লোগো * <span className="text-emerald-700 font-semibold">(সাইজ: ৫০০ × ৫০০ পিক্সেল)</span>
             </label>
             <input
               type="file"
@@ -369,11 +423,11 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
               onChange={e => setStoreLogoFile(e.target.files?.[0] || null)}
               className="w-full text-[11px] text-slate-500"
             />
-            <p className="text-[10px] text-slate-400 mt-0.5">অটোমেটিক্যালি হাই-কোয়ালিটি কেবি (KB) ফরম্যাটে সেভ হবে</p>
+            <p className="text-[10px] text-slate-400 mt-0.5">অটোমেটিক্যালি হাই-কোয়ালিটি হালকা কেবি (KB) ফরম্যাটে সেভ হবে</p>
           </div>
           <div>
             <label className="block font-bold text-slate-700 mb-1">
-              Store Banner <span className="text-slate-400 font-normal">(Auto-compress)</span>
+              Store Banner / ব্যানার * <span className="text-emerald-700 font-semibold">(সাইজ: ১২০০ × ৩৫০ পিক্সেল)</span>
             </label>
             <input
               type="file"
@@ -381,7 +435,7 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
               onChange={e => setStoreBannerFile(e.target.files?.[0] || null)}
               className="w-full text-[11px] text-slate-500"
             />
-            <p className="text-[10px] text-slate-400 mt-0.5">অটোমেটিক্যালি হাই-কোয়ালিটি কেবি (KB) ফরম্যাটে সেভ হবে</p>
+            <p className="text-[10px] text-slate-400 mt-0.5">অটোমেটিক্যালি হাই-কোয়ালিটি হালকা কেবি (KB) ফরম্যাটে সেভ হবে</p>
           </div>
         </div>
 
@@ -790,11 +844,38 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
           <div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-7 shadow-xs">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
               <div className="flex items-center gap-4">
-                <img
-                  src={userProfile?.avatarUrl || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=500'}
-                  alt={userProfile?.name || 'Customer'}
-                  className="w-16 h-16 rounded-2xl object-cover border-2 border-emerald-500 shadow-xs shrink-0"
-                />
+                <div className="relative group shrink-0">
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-emerald-100 text-emerald-800 font-black text-2xl flex items-center justify-center overflow-hidden border-2 border-emerald-500 shadow-xs relative">
+                    {isUpdatingCustomerAvatar ? (
+                      <Loader2 className="w-6 h-6 animate-spin text-emerald-700" />
+                    ) : userProfile?.avatarUrl ? (
+                      <img
+                        src={userProfile.avatarUrl}
+                        alt={userProfile?.name || 'Customer'}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      userProfile?.name?.charAt(0).toUpperCase() || 'U'
+                    )}
+                  </div>
+                  <label
+                    className="absolute -bottom-1.5 -right-1.5 p-1.5 bg-black/65 hover:bg-black/85 backdrop-blur-md text-white rounded-full border border-white/30 shadow-md cursor-pointer transition-transform hover:scale-105 active:scale-95 flex items-center justify-center"
+                    title="Change Customer Profile Picture"
+                  >
+                    {isUpdatingCustomerAvatar ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
+                    ) : (
+                      <Camera className="w-3.5 h-3.5" />
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={isUpdatingCustomerAvatar}
+                      onChange={handleUpdateCustomerAvatar}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="text-lg sm:text-xl font-black text-slate-900">{userProfile?.name || 'Customer Account'}</h2>
@@ -810,6 +891,18 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
                     {userProfile?.email}
                     {userProfile?.phone && <> • {userProfile.phone}</>}
                   </p>
+                  {/* Direct Change Customer Photo button */}
+                  <label className="inline-flex items-center gap-1.5 mt-2 px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold cursor-pointer transition-colors border border-slate-200 shadow-2xs">
+                    <Camera className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>{isUpdatingCustomerAvatar ? 'আপলোড হচ্ছে...' : 'ছবি পরিবর্তন করুন (৫০০ × ৫০০)'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={isUpdatingCustomerAvatar}
+                      onChange={handleUpdateCustomerAvatar}
+                      className="hidden"
+                    />
+                  </label>
                 </div>
               </div>
 
@@ -895,31 +988,82 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
       ) : (
         <>
           {/* Top Banner & Header of Currently Active / Selected Store */}
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-4 sm:p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
+          <div className="bg-white rounded-3xl border border-slate-200/80 overflow-hidden shadow-xs">
+            {/* Store Banner */}
+            <div className="relative w-full h-32 sm:h-44 md:h-52 bg-slate-900 overflow-hidden group">
               <img
-                src={myStore.logoUrl || 'https://images.unsplash.com/photo-1544441893-675973e31985?w=160'}
-                alt={myStore.storeName}
-                className="w-14 h-14 rounded-2xl object-cover border border-slate-200 shadow-xs"
+                src={myStore.bannerUrl || 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1200'}
+                alt={`${myStore.storeName} Banner`}
+                className="w-full h-full object-cover"
               />
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-base sm:text-xl font-black text-slate-900 leading-tight">
-                    <VerifiedStoreName name={myStore.storeName} badgeSize="md" />
-                  </h1>
-                  <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-extrabold rounded-full uppercase flex items-center gap-1">
-                    <Check className="w-3 h-3" />
-                    Store Connected
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400 font-mono mt-0.5">
-                  slug: /stores/{myStore.storeSlug} • {myProducts.length} listings
-                </p>
-              </div>
+              <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent pointer-events-none" />
+              
+              {/* Minimal Round Camera Button for Banner */}
+              <label
+                className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 p-2 bg-black/60 hover:bg-black/85 backdrop-blur-md text-white rounded-full border border-white/20 shadow-md cursor-pointer transition-transform hover:scale-105 active:scale-95 flex items-center justify-center z-10"
+                title="ব্যানার পরিবর্তন করুন"
+              >
+                {isUpdatingBanner ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
+                ) : (
+                  <Camera className="w-4 h-4" />
+                )}
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={isUpdatingBanner}
+                  onChange={handleUpdateStoreBanner}
+                  className="hidden"
+                />
+              </label>
             </div>
 
-            {/* Tab Navigation Pill Bar */}
-            <div className="flex flex-wrap gap-1.5 bg-slate-100 p-1.5 rounded-2xl text-xs font-bold">
+            {/* Store Profile Info & Tabs Bar (Always in clean white background below banner) */}
+            <div className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5 sm:gap-4">
+                {/* Logo with negative top margin so ONLY the logo overlaps the banner edge */}
+                <div className="relative group shrink-0 -mt-9 sm:-mt-12 z-10">
+                  <img
+                    src={myStore.logoUrl || 'https://images.unsplash.com/photo-1544441893-675973e31985?w=160'}
+                    alt={myStore.storeName}
+                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl sm:rounded-3xl object-cover border-4 border-white shadow-md bg-white ring-1 ring-slate-200/60"
+                  />
+                  {/* Glassmorphism Camera Button on Logo Corner matching Banner Button */}
+                  <label
+                    className="absolute -bottom-1 -right-1 p-1.5 sm:p-2 bg-black/65 hover:bg-black/85 backdrop-blur-md text-white rounded-full border border-white/30 shadow-md cursor-pointer transition-transform hover:scale-105 active:scale-95 flex items-center justify-center"
+                    title="লোগো পরিবর্তন করুন"
+                  >
+                    {isUpdatingLogo ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
+                    ) : (
+                      <Camera className="w-3.5 h-3.5" />
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={isUpdatingLogo}
+                      onChange={handleUpdateStoreLogo}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {/* Store Name & Status - Clean and Uncluttered on White Background */}
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h1 className="text-base sm:text-lg font-black text-slate-900 leading-tight truncate">
+                      <VerifiedStoreName name={myStore.storeName} badgeSize="md" />
+                    </h1>
+                    <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-extrabold rounded-full uppercase flex items-center gap-1 shrink-0">
+                      <Check className="w-3 h-3" />
+                      Store Connected
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Tab Navigation Pill Bar */}
+              <div className="flex flex-wrap gap-1.5 bg-slate-100 p-1.5 rounded-2xl text-xs font-bold shrink-0">
               <button
                 onClick={() => setActiveTab('overview')}
                 className={`px-3 py-1.5 rounded-xl transition-all ${
@@ -970,6 +1114,7 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
               </button>
             </div>
           </div>
+        </div>
 
       {/* Tab: Overview Analytics */}
       {activeTab === 'overview' && (

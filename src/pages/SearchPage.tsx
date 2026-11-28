@@ -45,6 +45,11 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   const [sortBy, setSortBy] = useState<'price_asc' | 'price_desc' | 'newest' | 'best_selling'>('best_selling');
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
+  React.useEffect(() => {
+    setSelectedCategorySlug(searchParams.get('category') || '');
+    setOnlyDiscount(searchParams.get('discount') === 'true');
+  }, [searchParams]);
+
   // Category Tree structure
   const rootCategories = categories.filter(c => c.level === 0);
 
