@@ -2,9 +2,12 @@ import React from 'react';
 import { ShoppingBag } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 
-export const MobileFloatingCart: React.FC = () => {
+export const MobileFloatingCart: React.FC<{ scopedStoreId?: string }> = ({ scopedStoreId }) => {
   const { cartItems, setIsCartOpen } = useCart();
-  const itemCount = cartItems.reduce((acc, item) => acc + item.quantity, 0);
+  const visibleItems = scopedStoreId
+    ? cartItems.filter(item => item.product.storeId === scopedStoreId)
+    : cartItems;
+  const itemCount = visibleItems.reduce((acc, item) => acc + item.quantity, 0);
 
   return (
     <button

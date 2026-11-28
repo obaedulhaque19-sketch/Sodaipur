@@ -20,9 +20,13 @@ import {
   ArrowLeftRight,
   X,
   User as UserIcon,
-  Camera
+  Camera,
+  Globe,
+  Copy,
+  ExternalLink,
+  Palette
 } from 'lucide-react';
-import type { Category, Store, Product, Order } from '../types';
+import type { Category, Store, Product, Order, StorefrontThemeStyle } from '../types';
 import { CategoryCascadeSelector } from '../components/product/CategoryCascadeSelector';
 import { RealtimeChat } from '../components/chat/RealtimeChat';
 import { VerifiedBadge, VerifiedStoreName } from '../components/common/VerifiedBadge';
@@ -33,17 +37,28 @@ import {
   updateProduct, 
   deleteProduct, 
   subscribeStoreOrders, 
-  updateOrderStatus 
+  updateOrderStatus,
+  isSubdomainAvailable
 } from '../lib/firestoreService';
 import { uploadToCloudinary, uploadMultipleToCloudinary } from '../lib/cloudinary';
 import { generateStoreSlug } from '../lib/slugify';
+import {
+  sanitizeSubdomain,
+  getStoreSubdomain,
+  getStorefrontPublicUrl,
+  isStoreWebsiteEnabled,
+  openStorefrontWebsite,
+  getEffectiveStorefrontConfig,
+  STOREFRONT_THEME_OPTIONS,
+  STOREFRONT_COLOR_PRESETS
+} from '../lib/subdomain';
 import { useAuth } from '../context/AuthContext';
 
 interface SellerDashboardProps {
   categories: Category[];
   stores: Store[];
   products: Product[];
-  initialTab?: 'overview' | 'inventory' | 'new_product' | 'orders' | 'chat' | 'settings';
+  initialTab?: 'overview' | 'inventory' | 'new_product' | 'orders' | 'chat' | 'website' | 'settings';
   onNavigateProduct: (slug: string) => void;
   onNavigate?: (path: string) => void;
 }
@@ -57,7 +72,7 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
   onNavigate
 }) => {
   const { currentUser, userProfile, persona, switchAccount, switchStore, updateProfileData } = useAuth();
-  const [activeTab, setActiveTab] = useState<'overview' | 'inventory' | 'new_product' | 'orders' | 'chat' | 'settings'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'overview' | 'inventory' | 'new_product' | 'orders' | 'chat' | 'website' | 'settings'>(initialTab);
 
   // Store Media & Customer Avatar Live Update States
   const [isUpdatingLogo, setIsUpdatingLogo] = useState(false);
@@ -126,10 +141,11 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
   );
 
   // Store currently connected/active
-  const myStore = userStores.find(s => 
-    s.storeId === userProfile?.activeStoreId || 
-    s.storeId === userProfile?.storeId
-  ) || userStores[0];
+  const myStore =
+    userStores.find(s => s.storeId === persona?.storeId) ||
+    userStores.find(s => s.storeId === userProfile?.activeStoreId) ||
+    userStores.find(s => s.storeId === userProfile?.storeId) ||
+    userStores[0];
 
   // Store Onboarding Form State
   const [showNewStoreModal, setShowNewStoreModal] = useState(false);
@@ -143,13 +159,128 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
   const [onboardingLoading, setOnboardingLoading] = useState(false);
   const [onboardingError, setOnboardingError] = useState<string | null>(null);
   const [previewSlug, setPreviewSlug] = useState('');
+  const [onboardEnableWebsite, setOnboardEnableWebsite] = useState(true);
+  const [onboardSubdomain, setOnboardSubdomain] = useState('');
+  const [onboardSubdomainEdited, setOnboardSubdomainEdited] = useState(false);
+  const [onboardThemeStyle, setOnboardThemeStyle] = useState<StorefrontThemeStyle>('general');
 
-  // Update slug preview as store name types
+  // Update slug & default subdomain preview as store name types
   useEffect(() => {
     if (storeName) {
-      setPreviewSlug(generateStoreSlug(storeName));
+      const slug = generateStoreSlug(storeName);
+      setPreviewSlug(slug);
+      if (!onboardSubdomainEdited) {
+        setOnboardSubdomain(sanitizeSubdomain(slug));
+      }
     }
-  }, [storeName]);
+  }, [storeName, onboardSubdomainEdited]);
+
+  // Active Store Website Customization State
+  const [webEnabled, setWebEnabled] = useState(true);
+  const [webSubdomain, setWebSubdomain] = useState('');
+  const [webThemeStyle, setWebThemeStyle] = useState<StorefrontThemeStyle>('general');
+  const [webPrimaryColor, setWebPrimaryColor] = useState('#047857');
+  const [webFaviconUrl, setWebFaviconUrl] = useState('');
+  const [webTagline, setWebTagline] = useState('');
+  const [webAnnouncement, setWebAnnouncement] = useState('');
+  const [webAbout, setWebAbout] = useState('');
+  const [webShippingPolicy, setWebShippingPolicy] = useState('');
+  const [webReturnPolicy, setWebReturnPolicy] = useState('');
+  const [webPrivacyPolicy, setWebPrivacyPolicy] = useState('');
+  const [webShowPolicyBar, setWebShowPolicyBar] = useState(true);
+  const [isSavingWebsite, setIsSavingWebsite] = useState(false);
+  const [isUploadingFavicon, setIsUploadingFavicon] = useState(false);
+  const [websiteSaveMsg, setWebsiteSaveMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [copiedStoreUrl, setCopiedStoreUrl] = useState(false);
+
+  useEffect(() => {
+    if (!myStore) return;
+    const eff = getEffectiveStorefrontConfig(myStore);
+    setWebEnabled(isStoreWebsiteEnabled(myStore));
+    setWebSubdomain(getStoreSubdomain(myStore));
+    setWebThemeStyle(eff.themeStyle);
+    setWebPrimaryColor(eff.primaryColor || '#047857');
+    setWebFaviconUrl(eff.faviconUrl || myStore.logoUrl || '');
+    setWebTagline(eff.tagline || '');
+    setWebAnnouncement(eff.announcementText || '');
+    setWebAbout(eff.aboutStore || '');
+    setWebShippingPolicy(eff.shippingPolicy || '');
+    setWebReturnPolicy(eff.returnPolicy || '');
+    setWebPrivacyPolicy(eff.privacyPolicy || '');
+    setWebShowPolicyBar(eff.showPolicyBar !== false);
+    setWebsiteSaveMsg(null);
+  }, [myStore?.storeId]);
+
+  const handleUploadFavicon = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !myStore) return;
+    setIsUploadingFavicon(true);
+    try {
+      const url = await uploadToCloudinary(file, 'image', 'logo_500');
+      setWebFaviconUrl(url);
+    } catch (err) {
+      console.error('Favicon upload failed:', err);
+    } finally {
+      setIsUploadingFavicon(false);
+    }
+  };
+
+  const handleSaveWebsiteSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!myStore) return;
+    setIsSavingWebsite(true);
+    setWebsiteSaveMsg(null);
+
+    try {
+      const cleanSub = sanitizeSubdomain(webSubdomain) || getStoreSubdomain(myStore);
+      const available = await isSubdomainAvailable(cleanSub, myStore.storeId);
+      if (!available) {
+        setWebsiteSaveMsg({
+          type: 'err',
+          text: `"${cleanSub}.sodaipur.com" ইতিমধ্যে ব্যবহৃত হচ্ছে বা সংরক্ষিত। অন্য একটি নাম দিন।`,
+        });
+        setIsSavingWebsite(false);
+        return;
+      }
+
+      const nextConfig = {
+        enabled: webEnabled,
+        themeStyle: webThemeStyle,
+        primaryColor: webPrimaryColor,
+        faviconUrl: webFaviconUrl || myStore.logoUrl || '',
+        tagline: webTagline.trim(),
+        announcementText: webAnnouncement.trim(),
+        showPolicyBar: webShowPolicyBar,
+        aboutStore: webAbout.trim(),
+        shippingPolicy: webShippingPolicy.trim(),
+        returnPolicy: webReturnPolicy.trim(),
+        privacyPolicy: webPrivacyPolicy.trim(),
+      };
+
+      await updateStore(myStore.storeId, {
+        subdomain: cleanSub,
+        enableSubdomain: webEnabled,
+        storefrontConfig: nextConfig,
+      });
+
+      myStore.subdomain = cleanSub;
+      myStore.enableSubdomain = webEnabled;
+      myStore.storefrontConfig = nextConfig;
+      setWebSubdomain(cleanSub);
+
+      setWebsiteSaveMsg({
+        type: 'ok',
+        text: `সেটিংস সেভ হয়েছে! আপনার ওয়েবসাইট: ${cleanSub}.sodaipur.com`,
+      });
+    } catch (err: any) {
+      setWebsiteSaveMsg({
+        type: 'err',
+        text: err?.message || 'সেটিংস সেভ করতে সমস্যা হয়েছে।',
+      });
+    } finally {
+      setIsSavingWebsite(false);
+    }
+  };
 
   // New Product Form State
   const [prodTitleEn, setProdTitleEn] = useState('');
@@ -163,6 +294,8 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
   const [prodImages, setProdImages] = useState<File[]>([]);
   const [prodImagePreviews, setProdImagePreviews] = useState<string[]>([]);
   const [prodUploading, setProdUploading] = useState(false);
+  const [prodUploadError, setProdUploadError] = useState<string | null>(null);
+  const [prodUploadSuccess, setProdUploadSuccess] = useState<string | null>(null);
   const [categoryData, setCategoryData] = useState<{
     mainCategory: string;
     subCategory?: string;
@@ -234,13 +367,23 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
       }
 
       const uid = userProfile?.uid || currentUser?.uid || 'owner_tts_user';
+      const selectedThemeOption = STOREFRONT_THEME_OPTIONS.find(t => t.id === onboardThemeStyle);
       const newStore = await createStore(uid, {
         storeName,
         whatsapp: storeWhatsapp,
         phone: storePhone,
         address: storeAddress,
         logoUrl,
-        bannerUrl
+        bannerUrl,
+        subdomain: onboardSubdomain || previewSlug,
+        enableSubdomain: onboardEnableWebsite,
+        storefrontConfig: {
+          enabled: onboardEnableWebsite,
+          themeStyle: onboardThemeStyle,
+          primaryColor: selectedThemeOption?.defaultColor || '#047857',
+          faviconUrl: logoUrl,
+          showPolicyBar: true,
+        },
       });
 
       // Automatically connect to the newly created store
@@ -253,6 +396,9 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
       setStoreAddress('');
       setStoreLogoFile(null);
       setStoreBannerFile(null);
+      setOnboardSubdomain('');
+      setOnboardSubdomainEdited(false);
+      setOnboardEnableWebsite(true);
       setShowNewStoreModal(false);
       setActiveTab('overview');
     } catch (err: any) {
@@ -267,6 +413,7 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
   const handleProductImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       const files = Array.from(e.target.files);
+      setProdUploadError(null);
       setProdImages(prev => [...prev, ...files]);
       files.forEach(file => {
         const reader = new FileReader();
@@ -277,14 +424,25 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
         };
         reader.readAsDataURL(file);
       });
+      e.target.value = '';
     }
   };
 
   // Handle Product Upload (Auto-compressed to lightweight KB)
   const handleCreateProductSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!myStore) return;
+    if (!myStore) {
+      setProdUploadError('প্রোডাক্ট আপলোড করার আগে আপনার একটি স্টোর কানেক্ট করুন।');
+      return;
+    }
+    if (!currentUser) {
+      setProdUploadError('প্রোডাক্ট আপলোড করতে আপনার অ্যাকাউন্টে সাইন-ইন থাকা প্রয়োজন।');
+      return;
+    }
+
     setProdUploading(true);
+    setProdUploadError(null);
+    setProdUploadSuccess(null);
 
     try {
       let finalImages: string[] = [];
@@ -296,24 +454,30 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
         finalImages = ['https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800'];
       }
 
+      // Guard against Firestore 1MB document limit when local DataURL fallback is used
+      const totalMediaBytes = finalImages.reduce((acc, url) => acc + (url?.length || 0), 0);
+      if (totalMediaBytes > 880_000) {
+        throw new Error('নির্বাচিত ছবিগুলোর মোট সাইজ বেশি হয়ে গেছে। অনুগ্রহ করে ১-৪টি ছবি দিয়ে আবার চেষ্টা করুন।');
+      }
+
       await createProduct({
         storeId: myStore.storeId,
-        ownerUid: userProfile?.uid || myStore.ownerUid,
+        ownerUid: currentUser.uid || userProfile?.uid || myStore.ownerUid,
         storeName: myStore.storeName,
-        storeLogo: myStore.logoUrl,
-        title: prodTitleEn,
-        titleBn: prodTitleBn,
+        storeLogo: myStore.logoUrl || '',
+        title: prodTitleEn.trim(),
+        titleBn: prodTitleBn.trim(),
         price: Number(prodPrice),
         originalPrice: prodOriginalPrice ? Number(prodOriginalPrice) : undefined,
         stock: Number(prodStock),
         categoryPath: categoryData.categoryPath,
         mainCategory: categoryData.mainCategory,
-        subCategory: categoryData.subCategory,
-        childCategory: categoryData.childCategory,
-        microCategory: categoryData.microCategory,
-        description: prodDescription,
+        subCategory: categoryData.subCategory || '',
+        childCategory: categoryData.childCategory || '',
+        microCategory: categoryData.microCategory || '',
+        description: prodDescription.trim(),
         images: finalImages,
-        videoUrl: prodVideoUrl || undefined,
+        videoUrl: prodVideoUrl.trim() || undefined,
         isFeatured: prodIsFeatured,
         status: 'approved'
       });
@@ -326,11 +490,14 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
       setProdStock('');
       setProdDescription('');
       setProdVideoUrl('');
+      setProdIsFeatured(false);
       setProdImages([]);
       setProdImagePreviews([]);
+      setProdUploadSuccess('প্রোডাক্ট সফলভাবে আপলোড হয়েছে!');
       setActiveTab('inventory');
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to create product:', err);
+      setProdUploadError(err?.message || 'প্রোডাক্ট আপলোড করতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।');
     } finally {
       setProdUploading(false);
     }
@@ -437,6 +604,64 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
             />
             <p className="text-[10px] text-slate-400 mt-0.5">অটোমেটিক্যালি হাই-কোয়ালিটি হালকা কেবি (KB) ফরম্যাটে সেভ হবে</p>
           </div>
+        </div>
+
+        {/* Standalone Storefront Website Opt-In Permission & Theme Selection */}
+        <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-3">
+          <label className="flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={onboardEnableWebsite}
+              onChange={e => setOnboardEnableWebsite(e.target.checked)}
+              className="mt-0.5 w-4 h-4 rounded accent-emerald-700"
+            />
+            <div>
+              <span className="font-extrabold text-slate-900 block">
+                হ্যাঁ, আমার স্টোরের জন্য আলাদা ওয়েবসাইট (<span className="font-mono text-emerald-800">{onboardSubdomain || 'yourstore'}.sodaipur.com</span>) চালু করুন
+              </span>
+              <span className="text-[11px] text-slate-600 block mt-0.5">
+                ক্রেতারা আপনার নিজস্ব ওয়েবসাইট ভিজিট করে শুধুমাত্র আপনার পণ্য ও ব্র্যান্ডিং দেখতে এবং অর্ডার করতে পারবে। সব অর্ডার এই ড্যাশবোর্ডেই আসবে।
+              </span>
+            </div>
+          </label>
+
+          {onboardEnableWebsite && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Website Subdomain Address</label>
+                <div className="flex items-center rounded-xl border border-slate-300 bg-white overflow-hidden">
+                  <input
+                    type="text"
+                    value={onboardSubdomain}
+                    onChange={e => {
+                      setOnboardSubdomainEdited(true);
+                      setOnboardSubdomain(sanitizeSubdomain(e.target.value));
+                    }}
+                    placeholder="yourstore"
+                    className="flex-1 min-w-0 px-2.5 py-2 text-xs font-mono focus:outline-none"
+                  />
+                  <span className="px-2.5 py-2 bg-slate-100 text-slate-600 font-mono text-[11px] border-l border-slate-200 shrink-0">
+                    .sodaipur.com
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Website Category Style</label>
+                <select
+                  value={onboardThemeStyle}
+                  onChange={e => setOnboardThemeStyle(e.target.value as StorefrontThemeStyle)}
+                  className="w-full p-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:outline-emerald-600"
+                >
+                  {STOREFRONT_THEME_OPTIONS.map(opt => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.name} ({opt.nameBn})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex gap-2 pt-2">
@@ -1058,6 +1283,17 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
                       <Check className="w-3 h-3" />
                       Store Connected
                     </span>
+                    {isStoreWebsiteEnabled(myStore) && (
+                      <button
+                        type="button"
+                        onClick={() => openStorefrontWebsite(myStore, onNavigate)}
+                        className="px-2.5 py-0.5 bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 hover:border-emerald-300 text-[10px] font-bold rounded-full inline-flex items-center gap-1 transition-colors cursor-pointer"
+                      >
+                        <Globe className="w-3 h-3 text-emerald-700" />
+                        <span className="font-mono">{getStoreSubdomain(myStore)}.sodaipur.com</span>
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1096,6 +1332,15 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
                 }`}
               >
                 Orders ({storeOrders.length})
+              </button>
+              <button
+                onClick={() => setActiveTab('website')}
+                className={`px-3 py-1.5 rounded-xl transition-all flex items-center gap-1 cursor-pointer ${
+                  activeTab === 'website' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>Website</span>
               </button>
               <button
                 onClick={() => {
@@ -1156,12 +1401,27 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
       {/* Tab: Inventory & Product Management Table */}
       {activeTab === 'inventory' && (
         <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
+          {prodUploadSuccess && (
+            <div className="m-4 mb-0 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Check className="w-4 h-4 shrink-0" />
+                <span>{prodUploadSuccess}</span>
+              </div>
+              <button type="button" onClick={() => setProdUploadSuccess(null)} className="text-emerald-700 hover:text-emerald-900">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
           <div className="p-4 border-b border-slate-100 flex items-center justify-between">
             <h3 className="font-bold text-sm text-slate-800">
               Product Inventory ({myProducts.length} items)
             </h3>
             <button
-              onClick={() => setActiveTab('new_product')}
+              onClick={() => {
+                setProdUploadError(null);
+                setProdUploadSuccess(null);
+                setActiveTab('new_product');
+              }}
               className="px-3 py-1.5 bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -1419,6 +1679,13 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
               )}
             </div>
 
+            {prodUploadError && (
+              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{prodUploadError}</span>
+              </div>
+            )}
+
             {/* Submit */}
             <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
               <button
@@ -1513,6 +1780,317 @@ export const SellerDashboardPage: React.FC<SellerDashboardProps> = ({
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* Tab: Standalone Storefront Website & Subdomain Settings */}
+      {activeTab === 'website' && (
+        <div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-8 shadow-xs space-y-6">
+          {/* Header & Live Preview Banner */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+            <div>
+              <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+                <Globe className="w-5 h-5 text-emerald-700" />
+                <span>Store Website & Subdomain Settings</span>
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                আপনার নিজস্ব ব্র্যান্ডেড ওয়েবসাইট (<span className="font-mono font-semibold text-slate-700">{webSubdomain || getStoreSubdomain(myStore)}.sodaipur.com</span>) কাস্টমাইজ করুন। সব প্রোডাক্ট ও অর্ডার অটোমেটিক এই ড্যাশবোর্ডের সাথে সিঙ্ক থাকবে।
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const url = `https://${webSubdomain || getStoreSubdomain(myStore)}.sodaipur.com`;
+                  navigator.clipboard?.writeText(url).catch(() => {});
+                  setCopiedStoreUrl(true);
+                  setTimeout(() => setCopiedStoreUrl(false), 1800);
+                }}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                {copiedStoreUrl ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedStoreUrl ? 'Link Copied!' : 'Copy Live Link'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  openStorefrontWebsite(
+                    { subdomain: webSubdomain || myStore.subdomain, storeSlug: myStore.storeSlug },
+                    onNavigate
+                  )
+                }
+                disabled={!webEnabled}
+                className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Preview Website</span>
+              </button>
+            </div>
+          </div>
+
+          {websiteSaveMsg && (
+            <div
+              className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center gap-2 ${
+                websiteSaveMsg.type === 'ok'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : 'bg-rose-50 border-rose-200 text-rose-700'
+              }`}
+            >
+              {websiteSaveMsg.type === 'ok' ? (
+                <Check className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{websiteSaveMsg.text}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSaveWebsiteSettings} className="space-y-6 text-xs">
+            {/* 1. Activation Permission Toggle & Subdomain Handle */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3">
+                <div>
+                  <span className="font-extrabold text-slate-900 text-sm block">
+                    Standalone Website Status
+                  </span>
+                  <span className="text-[11px] text-slate-500 block mt-0.5">
+                    চালু থাকলে ক্রেতারা সরাসরি <span className="font-mono">{webSubdomain || getStoreSubdomain(myStore)}.sodaipur.com</span> ভিজিট করে কিনতে পারবে
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWebEnabled(!webEnabled)}
+                  className={`px-3.5 py-2 rounded-xl font-black text-xs transition-colors shrink-0 cursor-pointer ${
+                    webEnabled
+                      ? 'bg-emerald-700 text-white shadow-xs'
+                      : 'bg-slate-200 text-slate-600'
+                  }`}
+                >
+                  {webEnabled ? 'ACTIVE ✓' : 'OFFLINE'}
+                </button>
+              </div>
+
+              <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+                <label className="font-extrabold text-slate-900 block">Custom Subdomain Address</label>
+                <div className="flex items-center rounded-xl border border-slate-300 bg-white overflow-hidden">
+                  <span className="px-2.5 py-2 bg-slate-100 text-slate-400 font-mono text-[11px] border-r border-slate-200 shrink-0">
+                    https://
+                  </span>
+                  <input
+                    type="text"
+                    required
+                    value={webSubdomain}
+                    onChange={e => setWebSubdomain(sanitizeSubdomain(e.target.value))}
+                    placeholder="yourstore"
+                    className="flex-1 min-w-0 px-2.5 py-2 font-mono font-bold text-slate-900 focus:outline-none"
+                  />
+                  <span className="px-2.5 py-2 bg-slate-100 text-slate-600 font-mono text-[11px] border-l border-slate-200 shrink-0">
+                    .sodaipur.com
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* 2. Category-Matched Website Theme Presets */}
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-1.5">
+                <Palette className="w-4 h-4 text-emerald-700" />
+                <label className="font-extrabold text-slate-900 text-sm">
+                  Choose Storefront Design Style (থিম সিলেক্ট করুন)
+                </label>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                {STOREFRONT_THEME_OPTIONS.map(opt => {
+                  const selected = webThemeStyle === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setWebThemeStyle(opt.id);
+                        setWebPrimaryColor(opt.defaultColor);
+                      }}
+                      className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+                        selected
+                          ? 'border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-600 shadow-xs'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span
+                            style={{ backgroundColor: opt.defaultColor }}
+                            className="w-3.5 h-3.5 rounded-full shrink-0"
+                          />
+                          {selected && <Check className="w-3.5 h-3.5 text-emerald-700 stroke-[3]" />}
+                        </div>
+                        <p className="font-extrabold text-slate-900 text-xs">{opt.name}</p>
+                        <p className="text-[10px] font-semibold text-emerald-700">{opt.inspiration}</p>
+                      </div>
+                      <p className="text-[10px] text-slate-500 leading-snug">{opt.description}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 3. Brand Accent Color & Custom Favicon */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="p-4 rounded-2xl border border-slate-200 space-y-2.5">
+                <label className="font-extrabold text-slate-900 block">Brand Accent Color</label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {STOREFRONT_COLOR_PRESETS.map(preset => (
+                    <button
+                      key={preset.hex}
+                      type="button"
+                      onClick={() => setWebPrimaryColor(preset.hex)}
+                      title={preset.label}
+                      style={{ backgroundColor: preset.hex }}
+                      className={`w-8 h-8 rounded-xl border-2 transition-transform cursor-pointer flex items-center justify-center ${
+                        webPrimaryColor.toLowerCase() === preset.hex.toLowerCase()
+                          ? 'border-slate-900 scale-110 shadow-md'
+                          : 'border-white shadow-xs hover:scale-105'
+                      }`}
+                    >
+                      {webPrimaryColor.toLowerCase() === preset.hex.toLowerCase() && (
+                        <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-4 rounded-2xl border border-slate-200 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={webFaviconUrl || myStore.logoUrl || 'https://images.unsplash.com/photo-1544441893-675973e31985?w=160'}
+                    alt="Favicon"
+                    className="w-11 h-11 rounded-xl object-cover border border-slate-200 bg-slate-50 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <span className="font-extrabold text-slate-900 block">Website Browser Favicon</span>
+                    <span className="text-[11px] text-slate-500 block truncate">
+                      ব্রাউজার ট্যাবে আপনার নিজস্ব আইকন দেখাবে
+                    </span>
+                  </div>
+                </div>
+                <label className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-black text-white font-bold cursor-pointer shrink-0 inline-flex items-center gap-1.5">
+                  {isUploadingFavicon ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5" />
+                  )}
+                  <span>{isUploadingFavicon ? 'Uploading...' : 'Change Icon'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={isUploadingFavicon}
+                    onChange={handleUploadFavicon}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* 4. Tagline, Top Announcement & Store Policies */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Store Tagline / Slogan</label>
+                <input
+                  type="text"
+                  value={webTagline}
+                  onChange={e => setWebTagline(e.target.value)}
+                  placeholder="e.g. Authentic Crafted Goods Delivered Nationwide"
+                  className="w-full p-2.5 rounded-xl border border-slate-300 focus:outline-emerald-600 bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Top Announcement Bar (Optional)</label>
+                <input
+                  type="text"
+                  value={webAnnouncement}
+                  onChange={e => setWebAnnouncement(e.target.value)}
+                  placeholder="e.g. Free Delivery inside Dhaka on orders above ৳1,500!"
+                  className="w-full p-2.5 rounded-xl border border-slate-300 focus:outline-emerald-600 bg-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">About Store</label>
+                <textarea
+                  rows={2}
+                  value={webAbout}
+                  onChange={e => setWebAbout(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 focus:outline-emerald-600 bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Shipping & Delivery Policy</label>
+                <textarea
+                  rows={2}
+                  value={webShippingPolicy}
+                  onChange={e => setWebShippingPolicy(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 focus:outline-emerald-600 bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Return & Exchange Policy</label>
+                <textarea
+                  rows={2}
+                  value={webReturnPolicy}
+                  onChange={e => setWebReturnPolicy(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 focus:outline-emerald-600 bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Privacy Policy</label>
+                <textarea
+                  rows={2}
+                  value={webPrivacyPolicy}
+                  onChange={e => setWebPrivacyPolicy(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 focus:outline-emerald-600 bg-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-3 border-t border-slate-100 flex-wrap gap-3">
+              <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={webShowPolicyBar}
+                  onChange={e => setWebShowPolicyBar(e.target.checked)}
+                  className="w-4 h-4 rounded accent-emerald-700"
+                />
+                <span>Show Trust & Delivery Highlights Bar on Storefront Home</span>
+              </label>
+
+              <button
+                type="submit"
+                disabled={isSavingWebsite}
+                className="px-6 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl shadow-md transition-all inline-flex items-center gap-2 cursor-pointer"
+              >
+                {isSavingWebsite ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Saving Website...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-4 h-4 stroke-[3]" />
+                    <span>Save Website Settings</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

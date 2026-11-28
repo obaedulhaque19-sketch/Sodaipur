@@ -11,6 +11,7 @@ interface CartContextType {
   removeFromCart: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
+  clearStoreItems: (storeId: string) => void;
   subtotal: number;
   shippingFee: number;
   shippingZone: 'inside_dhaka' | 'outside_dhaka';
@@ -156,6 +157,25 @@ export const CartProvider: React.FC<{ children: React.ReactNode; onRequireAuth?:
     }
   };
 
+  const clearStoreItems = (storeId: string) => {
+    setCartItems(prev => {
+      const remaining = prev.filter(item => item.product.storeId !== storeId);
+      if (currentUser?.uid) {
+        saveUserCartToFirestore(currentUser.uid, remaining);
+        try {
+          if (remaining.length === 0) {
+            localStorage.removeItem(`sodaipur_cart_${currentUser.uid}`);
+          } else {
+            localStorage.setItem(`sodaipur_cart_${currentUser.uid}`, JSON.stringify(remaining));
+          }
+        } catch {}
+      }
+      return remaining;
+    });
+    setCouponCode('');
+    setDiscount(0);
+  };
+
   const subtotal = cartItems.reduce((acc, item) => acc + (item.product.price * item.quantity), 0);
   const shippingFee = cartItems.length === 0 ? 0 : (shippingZone === 'inside_dhaka' ? 60 : 120);
 
@@ -193,6 +213,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode; onRequireAuth?:
       removeFromCart,
       updateQuantity,
       clearCart,
+      clearStoreItems,
       subtotal,
       shippingFee,
       shippingZone,

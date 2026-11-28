@@ -8,11 +8,15 @@ import { VerifiedBadge } from '../common/VerifiedBadge';
 interface CartDrawerProps {
   onNavigateCheckout: () => void;
   onNavigateProduct: (slug: string) => void;
+  scopedStoreId?: string;
+  scopedStoreName?: string;
 }
 
 export const CartDrawer: React.FC<CartDrawerProps> = ({ 
   onNavigateCheckout,
-  onNavigateProduct 
+  onNavigateProduct,
+  scopedStoreId,
+  scopedStoreName
 }) => {
   const { 
     cartItems, 
@@ -35,6 +39,20 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [couponMsg, setCouponMsg] = React.useState<string | null>(null);
 
   if (!isCartOpen) return null;
+
+  const visibleItems = scopedStoreId
+    ? cartItems.filter(item => item.product.storeId === scopedStoreId)
+    : cartItems;
+  const visibleSubtotal = scopedStoreId
+    ? visibleItems.reduce((acc, item) => acc + (item.product.price * item.quantity), 0)
+    : subtotal;
+  const visibleShippingFee = scopedStoreId
+    ? (visibleItems.length === 0 ? 0 : (shippingZone === 'inside_dhaka' ? 60 : 120))
+    : shippingFee;
+  const visibleDiscount = scopedStoreId
+    ? (couponCode === 'SODAIPUR10' ? Math.round(visibleSubtotal * 0.10) : (couponCode ? Math.min(discount, visibleSubtotal) : 0))
+    : discount;
+  const visibleTotal = Math.max(0, visibleSubtotal + visibleShippingFee - visibleDiscount);
 
   const handleApplyCoupon = (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,7 +77,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           <div className="flex items-center gap-2">
             <ShoppingBag className="w-5 h-5 text-emerald-700" />
             <h2 className="font-bold text-slate-800 text-base sm:text-lg">
-              {lang === 'bn' ? 'শপিং ব্যাগ' : 'Shopping Cart'} ({cartItems.length})
+              {lang === 'bn' ? 'শপিং ব্যাগ' : 'Shopping Cart'} ({visibleItems.length})
             </h2>
           </div>
           <button 
@@ -72,11 +90,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
         {/* Items List */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3 divide-y divide-slate-100">
-          {cartItems.length === 0 ? (
+          {visibleItems.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400">
               <ShoppingBag className="w-16 h-16 stroke-1 mb-3 text-slate-300" />
               <p className="font-medium text-slate-600">Your cart is currently empty</p>
-              <p className="text-xs text-slate-400 mt-1">Explore authentic products from local verified stores</p>
+              <p className="text-xs text-slate-400 mt-1">
+                {scopedStoreName ? `Explore authentic products from ${scopedStoreName}` : 'Explore authentic products from local verified stores'}
+              </p>
               <button
                 onClick={() => setIsCartOpen(false)}
                 className="mt-4 px-4 py-2 bg-emerald-700 text-white rounded-lg text-xs font-semibold hover:bg-emerald-800 transition-colors"
@@ -85,7 +105,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
               </button>
             </div>
           ) : (
-            cartItems.map(item => (
+            visibleItems.map(item => (
               <div key={item.product.productId} className="pt-3 flex gap-3">
                 <img 
                   src={item.product.images?.[0]} 
@@ -152,7 +172,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         </div>
 
         {/* Footer Summary */}
-        {cartItems.length > 0 && (
+        {visibleItems.length > 0 && (
           <div className="p-4 border-t border-slate-100 bg-slate-50/50 space-y-3">
             {/* Delivery Zone Selector */}
             <div className="flex items-center justify-between text-xs bg-white p-2 rounded-lg border border-slate-200">
@@ -189,7 +209,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   type="text" 
                   value={couponInput}
                   onChange={e => setCouponInput(e.target.value)}
-                  placeholder="Coupon: SODAIPUR10"
+                  placeholder="Enter coupon code"
                   className="w-full text-xs pl-8 pr-2 py-2 rounded-lg border border-slate-200 bg-white uppercase focus:outline-emerald-600 font-medium"
                 />
               </div>
@@ -202,7 +222,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </form>
 
             {couponMsg && (
-              <p className={`text-[11px] font-medium ${discount > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+              <p className={`text-[11px] font-medium ${visibleDiscount > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
                 {couponMsg}
               </p>
             )}
@@ -211,13 +231,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             <div className="space-y-1.5 text-xs text-slate-600 pt-1">
               <div className="flex justify-between">
                 <span>{t('lbl.subtotal')}</span>
-                <span className="font-semibold text-slate-800">৳{subtotal.toLocaleString()}</span>
+                <span className="font-semibold text-slate-800">৳{visibleSubtotal.toLocaleString()}</span>
               </div>
               <div className="flex justify-between">
                 <span>{t('lbl.shipping')}</span>
-                <span>৳{shippingFee}</span>
+                <span>৳{visibleShippingFee}</span>
               </div>
-              {discount > 0 && (
+              {visibleDiscount > 0 && (
                 <div className="flex justify-between text-emerald-700 font-medium">
                   <span className="flex items-center gap-1">
                     Coupon ({couponCode})
@@ -225,12 +245,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       (remove)
                     </button>
                   </span>
-                  <span>-৳{discount}</span>
+                  <span>-৳{visibleDiscount}</span>
                 </div>
               )}
               <div className="flex justify-between text-sm font-bold text-slate-900 pt-2 border-t border-slate-200">
                 <span>{t('lbl.total')}</span>
-                <span className="text-emerald-700 text-base">৳{total.toLocaleString()}</span>
+                <span className="text-emerald-700 text-base">৳{visibleTotal.toLocaleString()}</span>
               </div>
             </div>
 

@@ -17,14 +17,25 @@ import type { CartItem } from '../types';
 interface CheckoutPageProps {
   onBackToShopping: () => void;
   onOrderSuccess: (orderId: string) => void;
+  scopedStoreId?: string;
+  scopedStoreName?: string;
 }
 
 export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   onBackToShopping,
-  onOrderSuccess
+  onOrderSuccess,
+  scopedStoreId,
+  scopedStoreName
 }) => {
-  const { cartItems, subtotal, clearCart } = useCart();
+  const { cartItems, subtotal, clearCart, clearStoreItems } = useCart();
   const { userProfile } = useAuth();
+
+  const checkoutItems = scopedStoreId
+    ? cartItems.filter(item => item.product.storeId === scopedStoreId)
+    : cartItems;
+  const checkoutSubtotal = scopedStoreId
+    ? checkoutItems.reduce((acc, item) => acc + (item.product.price * item.quantity), 0)
+    : subtotal;
 
   const [customerName, setCustomerName] = useState(userProfile?.name || '');
   const [customerPhone, setCustomerPhone] = useState(userProfile?.phone || '');
@@ -35,15 +46,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [placing, setPlacing] = useState(false);
 
   const deliveryFee = city === 'inside_dhaka' ? 60 : 120;
-  const grandTotal = subtotal + deliveryFee;
+  const grandTotal = checkoutSubtotal + deliveryFee;
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (cartItems.length === 0) return;
+    if (checkoutItems.length === 0) return;
     setPlacing(true);
 
     try {
-      const storeIds = Array.from(new Set(cartItems.map(i => i.product.storeId)));
+      const storeIds = Array.from(new Set(checkoutItems.map(i => i.product.storeId)));
 
       // Create order in Firestore
       const newOrder = await createOrder({
@@ -51,8 +62,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         customerName,
         customerPhone,
         customerEmail: userProfile?.email || 'guest@sodaipur.com',
-        items: cartItems,
-        subtotal,
+        items: checkoutItems,
+        subtotal: checkoutSubtotal,
         shippingFee: deliveryFee,
         discount: 0,
         total: grandTotal,
@@ -64,7 +75,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         storeIds
       });
 
-      clearCart();
+      if (scopedStoreId) {
+        clearStoreItems(scopedStoreId);
+      } else {
+        clearCart();
+      }
       onOrderSuccess(newOrder.orderId);
     } catch (err) {
       console.error('Order creation failed:', err);
@@ -73,7 +88,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }
   };
 
-  if (cartItems.length === 0) {
+  if (checkoutItems.length === 0) {
     return (
       <div className="max-w-md mx-auto my-12 p-8 bg-white rounded-3xl border border-slate-200 text-center space-y-4">
         <ShoppingBag className="w-12 h-12 stroke-1 text-slate-300 mx-auto" />
@@ -272,11 +287,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         <div className="lg:col-span-5 space-y-4">
           <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
             <h3 className="font-bold text-sm text-slate-900 pb-3 border-b border-slate-100">
-              Order Summary ({cartItems.length} items)
+              Order Summary ({checkoutItems.length} items)
             </h3>
 
             <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto space-y-2 pr-1">
-              {cartItems.map((item: CartItem) => (
+              {checkoutItems.map((item: CartItem) => (
                 <div key={item.product.productId} className="pt-2 first:pt-0 flex items-center gap-3">
                   <img
                     src={item.product.images[0]}
@@ -297,7 +312,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             <div className="border-t border-slate-100 pt-3 space-y-2 text-xs">
               <div className="flex justify-between text-slate-500">
                 <span>Subtotal</span>
-                <span>৳{subtotal.toLocaleString()}</span>
+                <span>৳{checkoutSubtotal.toLocaleString()}</span>
               </div>
               <div className="flex justify-between text-slate-500">
                 <span>Delivery Charge</span>
@@ -313,7 +328,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-100 flex items-center gap-3 text-xs text-emerald-900">
             <ShieldCheck className="w-5 h-5 text-emerald-700 shrink-0" />
             <p className="leading-snug">
-              Every parcel on Sodaipur is backed by verified store authenticity and cash on inspection.
+              {scopedStoreName
+                ? `Every parcel from ${scopedStoreName} is backed by verified quality and cash on inspection.`
+                : 'Every parcel on Sodaipur is backed by verified store authenticity and cash on inspection.'}
             </p>
           </div>
         </div>

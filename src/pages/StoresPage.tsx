@@ -1,19 +1,22 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Search, Star, Store as StoreIcon } from 'lucide-react';
+import { ArrowLeft, Search, Star, Store as StoreIcon, Globe, ExternalLink } from 'lucide-react';
 import type { Store } from '../types';
 import { useLanguage } from '../context/LanguageContext';
 import { VerifiedBadge } from '../components/common/VerifiedBadge';
+import { getStoreSubdomain, isStoreWebsiteEnabled, openStorefrontWebsite } from '../lib/subdomain';
 
 interface StoresPageProps {
   stores: Store[];
   onNavigateStore: (slug: string) => void;
   onNavigateHome: () => void;
+  onNavigate?: (path: string) => void;
 }
 
 export const StoresPage: React.FC<StoresPageProps> = ({
   stores,
   onNavigateStore,
-  onNavigateHome
+  onNavigateHome,
+  onNavigate
 }) => {
   const { t } = useLanguage();
   const [searchTerm, setSearchTerm] = useState('');
@@ -72,42 +75,68 @@ export const StoresPage: React.FC<StoresPageProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3.5">
-          {activeStores.map(store => (
-            <button
-              key={store.storeId}
-              type="button"
-              onClick={() => onNavigateStore(store.storeSlug)}
-              className="group bg-white rounded-2xl border border-slate-200/80 hover:border-emerald-300 p-2 sm:p-3 shadow-xs hover:shadow-md transition-all cursor-pointer flex items-center justify-between gap-1.5 sm:gap-2.5 text-left"
-            >
-              <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
-                <img
-                  src={store.logoUrl || 'https://images.unsplash.com/photo-1544441893-675973e31985?w=160'}
-                  alt={store.storeName}
-                  referrerPolicy="no-referrer"
-                  className="w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl object-cover bg-slate-100 border border-slate-200 group-hover:scale-105 transition-transform shrink-0"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1 min-w-0">
-                    <h3 className="font-bold text-[11px] sm:text-sm text-slate-900 truncate group-hover:text-emerald-700">
-                      {store.storeName}
-                    </h3>
-                    <VerifiedBadge size="xs" />
+          {activeStores.map(store => {
+            const hasWebsite = isStoreWebsiteEnabled(store);
+            const subLabel = `${getStoreSubdomain(store)}.sodaipur.com`;
+            return (
+              <div
+                key={store.storeId}
+                onClick={() => onNavigateStore(store.storeSlug)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') onNavigateStore(store.storeSlug); }}
+                className="group bg-white rounded-2xl border border-slate-200/80 hover:border-emerald-300 p-2 sm:p-3 shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-2 text-left"
+              >
+                <div className="flex items-center justify-between gap-1.5 sm:gap-2.5">
+                  <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
+                    <img
+                      src={store.logoUrl || 'https://images.unsplash.com/photo-1544441893-675973e31985?w=160'}
+                      alt={store.storeName}
+                      referrerPolicy="no-referrer"
+                      className="w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl object-cover bg-slate-100 border border-slate-200 group-hover:scale-105 transition-transform shrink-0"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1 min-w-0">
+                        <h3 className="font-bold text-[11px] sm:text-sm text-slate-900 truncate group-hover:text-emerald-700">
+                          {store.storeName}
+                        </h3>
+                        <VerifiedBadge size="xs" />
+                      </div>
+                      <div className="flex items-center gap-1 mt-0.5 text-[10px] sm:text-[11px] text-amber-500 font-bold tabular-nums">
+                        <Star className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-amber-400 stroke-amber-400 shrink-0" />
+                        <span>{store.rating || 4.9}</span>
+                        <span className="text-slate-400 font-normal truncate">
+                          ({store.totalSales || 100}+<span className="hidden sm:inline"> sold</span>)
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1 mt-0.5 text-[10px] sm:text-[11px] text-amber-500 font-bold tabular-nums">
-                    <Star className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-amber-400 stroke-amber-400 shrink-0" />
-                    <span>{store.rating || 4.9}</span>
-                    <span className="text-slate-400 font-normal truncate">
-                      ({store.totalSales || 100}+<span className="hidden sm:inline"> sold</span>)
-                    </span>
-                  </div>
-                </div>
-              </div>
 
-              <span className="text-[10px] sm:text-xs text-emerald-700 font-bold group-hover:translate-x-0.5 transition-transform whitespace-nowrap shrink-0">
-                Visit →
-              </span>
-            </button>
-          ))}
+                  <span className="text-[10px] sm:text-xs text-emerald-700 font-bold group-hover:translate-x-0.5 transition-transform whitespace-nowrap shrink-0">
+                    Visit →
+                  </span>
+                </div>
+
+                {hasWebsite && (
+                  <button
+                    type="button"
+                    onClick={e => {
+                      e.stopPropagation();
+                      openStorefrontWebsite(store, onNavigate);
+                    }}
+                    title={`Open standalone website: ${subLabel}`}
+                    className="w-full px-2 py-1 rounded-lg bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 hover:border-emerald-200 text-[10px] font-semibold text-slate-600 hover:text-emerald-800 flex items-center justify-between gap-1 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1 truncate">
+                      <Globe className="w-3 h-3 text-emerald-700 shrink-0" />
+                      <span className="truncate font-mono">{subLabel}</span>
+                    </span>
+                    <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-70" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

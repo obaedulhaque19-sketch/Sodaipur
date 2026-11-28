@@ -352,9 +352,17 @@ async function startServer() {
     }
   });
 
-  // 2. Direct Product Route: /products/:productSlug -> 301 Permanent Redirect to Canonical Store Product URL
+  // 2. Direct Product Route: /products/:productSlug -> 301 Permanent Redirect to Canonical Store Product URL (Marketplace only)
   app.get('/products/:productSlug', async (req, res, next) => {
     try {
+      const host = (req.hostname || '').toLowerCase();
+      const isSellerSubdomain =
+        (host.endsWith('.sodaipur.com') && !host.startsWith('www.') && !host.startsWith('api.') && !host.startsWith('admin.')) ||
+        host.endsWith('.localhost');
+      if (isSellerSubdomain || req.query.storefront) {
+        return next();
+      }
+
       const { productSlug } = req.params;
       const productInfo = await fetchProduct(productSlug);
 

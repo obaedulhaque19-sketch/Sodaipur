@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { AlertCircle, X } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CartProvider, useCart } from './context/CartContext';
@@ -24,6 +24,13 @@ import { ProfilePage } from './pages/ProfilePage';
 import { CategoriesPage } from './pages/CategoriesPage';
 import { StoresPage } from './pages/StoresPage';
 
+// Lazy-loaded Isolated Subdomain Storefront (zero overhead for main marketplace)
+const IsolatedStorefrontApp = React.lazy(() =>
+  import('./components/storefront/IsolatedStorefrontApp').then(m => ({
+    default: m.IsolatedStorefrontApp,
+  }))
+);
+
 // Data services & types
 import type { Category, Store, Product, Banner } from './types';
 import { 
@@ -33,11 +40,19 @@ import {
   subscribeBanners, 
   initializeSeedData,
   cleanOrphanedStoresAndProducts,
-  subscribeUsersWatchCleanup
+  subscribeUsersWatchCleanup,
+  getStoreBySubdomainOrSlug
 } from './lib/firestoreService';
+import { detectStorefrontContext, resolveStoreFromList, openStorefrontWebsite } from './lib/subdomain';
 
 function AppContent() {
   const { currentUser, userProfile } = useAuth();
+  const [storefrontCtx, setStorefrontCtx] = useState(() => detectStorefrontContext());
+  const [directResolvedStore, setDirectResolvedStore] = useState<Store | null>(null);
+  const [resolvingSubdomain, setResolvingSubdomain] = useState<boolean>(
+    () => detectStorefrontContext().mode === 'subdomain'
+  );
+
   // Navigation State
   const [currentPath, setCurrentPath] = useState<string>(window.location.pathname || '/');
   const [searchParams, setSearchParams] = useState<URLSearchParams>(new URLSearchParams(window.location.search));
@@ -89,11 +104,35 @@ function AppContent() {
     };
   }, []);
 
+  // Direct fast lookup when in subdomain mode
+  useEffect(() => {
+    if (storefrontCtx.mode !== 'subdomain' || !storefrontCtx.storeKey) {
+      setResolvingSubdomain(false);
+      return;
+    }
+    let cancelled = false;
+    setResolvingSubdomain(true);
+    getStoreBySubdomainOrSlug(storefrontCtx.storeKey)
+      .then(resolved => {
+        if (!cancelled) {
+          setDirectResolvedStore(resolved);
+          setResolvingSubdomain(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setResolvingSubdomain(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [storefrontCtx.mode, storefrontCtx.storeKey]);
+
   // Listen to browser popstate (back/forward)
   useEffect(() => {
     const handlePopState = () => {
       setCurrentPath(window.location.pathname || '/');
       setSearchParams(new URLSearchParams(window.location.search));
+      setStorefrontCtx(detectStorefrontContext());
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -112,8 +151,9 @@ function AppContent() {
   const navigate = (path: string) => {
     const [pathname, search] = path.split('?');
     window.history.pushState({}, '', path);
-    setCurrentPath(pathname);
+    setCurrentPath(pathname || '/');
     setSearchParams(new URLSearchParams(search || ''));
+    setStorefrontCtx(detectStorefrontContext());
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
@@ -242,6 +282,7 @@ function AppContent() {
           stores={stores}
           onNavigateStore={slug => navigate(`/stores/${slug}`)}
           onNavigateHome={() => navigate('/')}
+          onNavigate={navigate}
         />
       );
     }
@@ -298,6 +339,7 @@ function AppContent() {
           onNavigateStore={storeSlug => navigate(`/stores/${storeSlug}`)}
           onOpenChatWithStore={handleOpenChatWithStore}
           onNavigateCheckout={() => navigate('/checkout')}
+          onOpenStoreWebsite={s => openStorefrontWebsite(s, navigate)}
         />
       );
     }
@@ -342,6 +384,7 @@ function AppContent() {
           onNavigateStore={storeSlug => navigate(`/stores/${storeSlug}`)}
           onOpenChatWithStore={handleOpenChatWithStore}
           onNavigateCheckout={() => navigate('/checkout')}
+          onOpenStoreWebsite={s => openStorefrontWebsite(s, navigate)}
         />
       );
     }
@@ -377,6 +420,7 @@ function AppContent() {
           products={products}
           onNavigateProduct={pSlug => navigateToProduct(pSlug, store.storeSlug)}
           onOpenChatWithStore={handleOpenChatWithStore}
+          onNavigate={navigate}
         />
       );
     }
@@ -503,6 +547,34 @@ function AppContent() {
       </div>
     );
   };
+
+  // If active request is on an isolated seller subdomain (<seller>.sodaipur.com or ?storefront=),
+  // render the dedicated isolated storefront immediately without Sodaipur marketplace UI.
+  if (storefrontCtx.mode === 'subdomain') {
+    const liveMatchedStore =
+      resolveStoreFromList(stores, storefrontCtx.storeKey) || directResolvedStore;
+
+    return (
+      <CartProvider onRequireAuth={() => setIsAuthOpen(true)}>
+        <Suspense
+          fallback={
+            <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6">
+              <div className="w-10 h-10 rounded-full border-3 border-slate-200 border-t-slate-900 animate-spin" />
+            </div>
+          }
+        >
+          <IsolatedStorefrontApp
+            store={liveMatchedStore}
+            stores={stores}
+            products={products}
+            loading={loading || resolvingSubdomain}
+            isPreviewQuery={storefrontCtx.isPreviewQuery}
+            storeKey={storefrontCtx.storeKey}
+          />
+        </Suspense>
+      </CartProvider>
+    );
+  }
 
   return (
     <CartProvider onRequireAuth={() => setIsAuthOpen(true)}>

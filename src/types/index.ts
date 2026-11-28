@@ -27,11 +27,30 @@ export interface UserProfile {
   createdAt?: string;
 }
 
+export type StorefrontThemeStyle = 'fashion' | 'food' | 'footwear_leather' | 'tech' | 'general';
+
+export interface StorefrontConfig {
+  enabled: boolean;
+  themeStyle: StorefrontThemeStyle;
+  primaryColor?: string;
+  faviconUrl?: string;
+  tagline?: string;
+  announcementText?: string;
+  showPolicyBar?: boolean;
+  returnPolicy?: string;
+  shippingPolicy?: string;
+  privacyPolicy?: string;
+  aboutStore?: string;
+}
+
 export interface Store {
   storeId: string;
   ownerUid: string;
   storeName: string;
   storeSlug: string;
+  subdomain?: string;
+  enableSubdomain?: boolean;
+  storefrontConfig?: StorefrontConfig;
   oldSlugs?: string[];
   logoUrl?: string;
   bannerUrl?: string;

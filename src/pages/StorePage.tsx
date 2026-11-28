@@ -5,27 +5,47 @@ import {
   Phone, 
   MessageSquare, 
   ExternalLink,
-  ShoppingBag
+  ShoppingBag,
+  Globe,
+  Check,
+  Copy
 } from 'lucide-react';
 import type { Store, Product } from '../types';
 import { ProductCard } from '../components/product/ProductCard';
 import { VerifiedBadge, VerifiedStoreName } from '../components/common/VerifiedBadge';
 import { WhatsAppIcon } from '../components/common/WhatsAppIcon';
+import {
+  getStoreSubdomain,
+  getStorefrontPublicUrl,
+  isStoreWebsiteEnabled,
+  openStorefrontWebsite,
+} from '../lib/subdomain';
 
 interface StorePageProps {
   store: Store;
   products: Product[];
   onNavigateProduct: (slug: string) => void;
   onOpenChatWithStore: (storeId: string, storeName: string) => void;
+  onNavigate?: (path: string) => void;
 }
 
 export const StorePage: React.FC<StorePageProps> = ({
   store,
   products,
   onNavigateProduct,
-  onOpenChatWithStore
+  onOpenChatWithStore,
+  onNavigate
 }) => {
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const storeProducts = products.filter(p => p.storeId === store.storeId && p.status === 'approved');
+  const websiteEnabled = isStoreWebsiteEnabled(store);
+  const subdomainLabel = `${getStoreSubdomain(store)}.sodaipur.com`;
+
+  const handleCopyWebsiteUrl = () => {
+    navigator.clipboard?.writeText(getStorefrontPublicUrl(store)).catch(() => {});
+    setCopiedUrl(true);
+    setTimeout(() => setCopiedUrl(false), 1800);
+  };
 
   const handleWhatsApp = () => {
     if (store.whatsapp) {
@@ -75,8 +95,31 @@ export const StorePage: React.FC<StorePageProps> = ({
             </div>
           </div>
 
-          {/* Action buttons (Chat, WhatsApp, Call) positioned cleanly on the right side */}
-          <div className="flex items-center justify-start sm:justify-end gap-1.5 sm:gap-2.5 w-full sm:w-auto lg:w-auto pt-1 sm:pt-1 lg:pt-0 shrink-0">
+          {/* Action buttons (Website, Chat, WhatsApp, Call) positioned cleanly on the right side */}
+          <div className="flex flex-wrap items-center justify-start sm:justify-end gap-1.5 sm:gap-2 w-full sm:w-auto lg:w-auto pt-1 sm:pt-1 lg:pt-0 shrink-0">
+            {websiteEnabled && (
+              <div className="inline-flex items-center rounded-lg sm:rounded-xl border border-emerald-200 bg-emerald-50/90 overflow-hidden shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openStorefrontWebsite(store, onNavigate)}
+                  title={`Open official standalone website: ${subdomainLabel}`}
+                  className="py-2 px-2.5 sm:py-2.5 sm:px-3 text-emerald-800 hover:bg-emerald-100 text-[11px] sm:text-xs font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Globe className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                  <span className="truncate max-w-[140px] sm:max-w-[200px]">{subdomainLabel}</span>
+                  <ExternalLink className="w-3 h-3 shrink-0 opacity-75" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyWebsiteUrl}
+                  title="Copy Store Website Link"
+                  className="py-2 px-2 sm:py-2.5 sm:px-2.5 border-l border-emerald-200 text-emerald-700 hover:bg-emerald-100 transition-colors cursor-pointer"
+                >
+                  {copiedUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+            )}
+
             <button
               onClick={() => onOpenChatWithStore(store.storeId, store.storeName)}
               className="shrink-0 sm:flex-initial py-2 px-3 sm:py-2.5 sm:px-4 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 shadow-xs shadow-emerald-700/20 transition-all cursor-pointer whitespace-nowrap"

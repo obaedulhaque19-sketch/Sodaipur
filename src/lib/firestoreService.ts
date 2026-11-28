@@ -16,9 +16,10 @@ import {
   writeBatch
 } from 'firebase/firestore';
 import { db } from './firebase';
-import type { Category, Store, Product, ChatThread, ChatMessage, Order, Banner, UserProfile, CartItem } from '../types';
+import type { Category, Store, StorefrontConfig, Product, ChatThread, ChatMessage, Order, Banner, UserProfile, CartItem } from '../types';
 import { INITIAL_CATEGORIES, INITIAL_STORES, INITIAL_PRODUCTS, INITIAL_BANNERS } from './seedData';
 import { generateStoreSlug, generateProductSlug } from './slugify';
+import { sanitizeSubdomain } from './subdomain';
 import { deleteFromCloudinary, deleteMultipleFromCloudinary } from './cloudinary';
 
 /**
@@ -189,8 +190,76 @@ export async function getStoreById(storeId: string): Promise<Store | null> {
   return INITIAL_STORES.find(s => s.storeId === storeId) || null;
 }
 
+export async function getStoreBySubdomainOrSlug(hostKey: string): Promise<Store | null> {
+  const key = sanitizeSubdomain(hostKey) || hostKey.trim().toLowerCase();
+  if (!key) return null;
+
+  try {
+    // 1. Direct subdomain field match
+    const qSub = query(collection(db, 'stores'), where('subdomain', '==', key));
+    const snapSub = await getDocs(qSub);
+    if (!snapSub.empty) {
+      return snapSub.docs[0].data() as Store;
+    }
+
+    // 2. Fallback to storeSlug match
+    const qSlug = query(collection(db, 'stores'), where('storeSlug', '==', key));
+    const snapSlug = await getDocs(qSlug);
+    if (!snapSlug.empty) {
+      return snapSlug.docs[0].data() as Store;
+    }
+
+    // 3. Fallback to oldSlugs
+    const qOld = query(collection(db, 'stores'), where('oldSlugs', 'array-contains', key));
+    const snapOld = await getDocs(qOld);
+    if (!snapOld.empty) {
+      return snapOld.docs[0].data() as Store;
+    }
+  } catch (e) {
+    console.warn('Error fetching store by subdomain/slug:', e);
+  }
+
+  return (
+    INITIAL_STORES.find(
+      s =>
+        sanitizeSubdomain(s.subdomain || '') === key ||
+        s.storeSlug.toLowerCase() === key ||
+        s.oldSlugs?.some(o => o.toLowerCase() === key)
+    ) || null
+  );
+}
+
+export async function isSubdomainAvailable(candidate: string, excludeStoreId?: string): Promise<boolean> {
+  const clean = sanitizeSubdomain(candidate);
+  if (!clean || clean.length < 2) return false;
+  const reserved = new Set(['www', 'app', 'api', 'admin', 'mail', 'smtp', 'ftp', 'cdn', 'static', 'assets', 'media', 'dev', 'staging']);
+  if (reserved.has(clean)) return false;
+
+  // Check initial stores first
+  for (const s of INITIAL_STORES) {
+    if (excludeStoreId && s.storeId === excludeStoreId) continue;
+    if (sanitizeSubdomain(s.subdomain || s.storeSlug) === clean || s.storeSlug.toLowerCase() === clean) {
+      return false;
+    }
+  }
+
+  try {
+    const storesSnap = await getDocs(collection(db, 'stores'));
+    for (const d of storesSnap.docs) {
+      const s = d.data() as Store;
+      if (excludeStoreId && s.storeId === excludeStoreId) continue;
+      if (sanitizeSubdomain(s.subdomain || '') === clean || s.storeSlug.toLowerCase() === clean) {
+        return false;
+      }
+    }
+  } catch (err) {
+    console.warn('Subdomain availability check notice:', err);
+  }
+  return true;
+}
+
 /**
- * Register a new Store with unique slug verification
+ * Register a new Store with unique slug & subdomain verification
  * E.g., 'TTS Fashion' -> 'tts-fashion', if duplicate -> 'tts-fashion-1'
  */
 export async function createStore(
@@ -202,36 +271,71 @@ export async function createStore(
     logoUrl?: string;
     bannerUrl?: string;
     address: string;
+    subdomain?: string;
+    enableSubdomain?: boolean;
+    storefrontConfig?: StorefrontConfig;
   }
 ): Promise<Store> {
   const storeId = `store_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
   
-  // Unique Slug Verification
-  let baseSlug = generateStoreSlug(storeData.storeName);
+  // Unique Slug & Subdomain Verification
+  const baseSlug = generateStoreSlug(storeData.storeName);
   let finalSlug = baseSlug;
   let counter = 1;
 
+  const requestedSub = sanitizeSubdomain(storeData.subdomain || '') || sanitizeSubdomain(baseSlug) || `store-${Date.now().toString(36).slice(-4)}`;
+  let finalSubdomain = requestedSub;
+  let subCounter = 1;
+
   try {
     const storesSnap = await getDocs(collection(db, 'stores'));
-    const existingSlugs = new Set(storesSnap.docs.map(d => (d.data() as Store).storeSlug));
+    const existingSlugs = new Set<string>();
+    const existingSubs = new Set<string>();
+
+    storesSnap.docs.forEach(d => {
+      const s = d.data() as Store;
+      if (s.storeSlug) existingSlugs.add(s.storeSlug.toLowerCase());
+      if (s.subdomain) existingSubs.add(sanitizeSubdomain(s.subdomain));
+      else if (s.storeSlug) existingSubs.add(sanitizeSubdomain(s.storeSlug));
+    });
     
     // Also include initial stores
-    INITIAL_STORES.forEach(s => existingSlugs.add(s.storeSlug));
+    INITIAL_STORES.forEach(s => {
+      existingSlugs.add(s.storeSlug.toLowerCase());
+      existingSubs.add(sanitizeSubdomain(s.subdomain || s.storeSlug));
+    });
 
-    while (existingSlugs.has(finalSlug)) {
+    while (existingSlugs.has(finalSlug.toLowerCase())) {
       finalSlug = `${baseSlug}-${counter}`;
       counter++;
+    }
+
+    while (existingSubs.has(finalSubdomain) || existingSlugs.has(finalSubdomain)) {
+      finalSubdomain = `${requestedSub}-${subCounter}`;
+      subCounter++;
     }
   } catch (err) {
     console.warn('Slug collision check notice:', err);
   }
+
+  const enableWebsite = storeData.enableSubdomain !== false;
+  const resolvedLogo = storeData.logoUrl || 'https://images.unsplash.com/photo-1544441893-675973e31985?w=160&auto=format&fit=crop&q=80';
 
   const newStore: Store = {
     storeId,
     ownerUid,
     storeName: storeData.storeName,
     storeSlug: finalSlug,
-    logoUrl: storeData.logoUrl || 'https://images.unsplash.com/photo-1544441893-675973e31985?w=160&auto=format&fit=crop&q=80',
+    subdomain: finalSubdomain,
+    enableSubdomain: enableWebsite,
+    storefrontConfig: storeData.storefrontConfig || {
+      enabled: enableWebsite,
+      themeStyle: 'general',
+      primaryColor: '#047857',
+      faviconUrl: resolvedLogo,
+      showPolicyBar: true,
+    },
+    logoUrl: resolvedLogo,
     bannerUrl: storeData.bannerUrl || 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=1200&auto=format&fit=crop&q=80',
     whatsapp: storeData.whatsapp,
     phone: storeData.phone,
@@ -376,11 +480,27 @@ export async function getProductWithCanonicalCheck(slug: string): Promise<{ prod
   return { product: null, isRedirect: false, canonicalSlug: slug };
 }
 
+function stripUndefinedFields<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.filter((item) => item !== undefined).map((item) => stripUndefinedFields(item)) as unknown as T;
+  }
+  if (value !== null && typeof value === 'object') {
+    const cleaned: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value as Record<string, any>)) {
+      if (v !== undefined) {
+        cleaned[k] = stripUndefinedFields(v);
+      }
+    }
+    return cleaned as T;
+  }
+  return value;
+}
+
 export async function createProduct(productData: Omit<Product, 'productId' | 'productSlug' | 'createdAt' | 'updatedAt'>): Promise<Product> {
   const productId = `prod_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
   const productSlug = generateProductSlug(productData.title);
 
-  const newProd: Product = {
+  const newProd = stripUndefinedFields<Product>({
     ...productData,
     productId,
     productSlug,
@@ -390,22 +510,23 @@ export async function createProduct(productData: Omit<Product, 'productId' | 'pr
     status: 'approved',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
-  };
+  });
 
   await setDoc(doc(db, 'products', productId), newProd);
   return newProd;
 }
 
 export async function updateProduct(productId: string, updates: Partial<Product>): Promise<void> {
+  const cleanUpdates = stripUndefinedFields(updates);
   // If productSlug is changing, preserve old slug in oldSlugs array
-  if (updates.productSlug) {
+  if (cleanUpdates.productSlug) {
     try {
       const existingDoc = await getDoc(doc(db, 'products', productId));
       if (existingDoc.exists()) {
         const existingData = existingDoc.data() as Product;
-        if (existingData.productSlug && existingData.productSlug !== updates.productSlug) {
+        if (existingData.productSlug && existingData.productSlug !== cleanUpdates.productSlug) {
           await updateDoc(doc(db, 'products', productId), {
-            ...updates,
+            ...cleanUpdates,
             oldSlugs: arrayUnion(existingData.productSlug),
             updatedAt: new Date().toISOString()
           });
@@ -418,7 +539,7 @@ export async function updateProduct(productId: string, updates: Partial<Product>
   }
 
   await updateDoc(doc(db, 'products', productId), {
-    ...updates,
+    ...cleanUpdates,
     updatedAt: new Date().toISOString()
   });
 }
